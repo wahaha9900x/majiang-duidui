@@ -1,0 +1,426 @@
+import {
+  _decorator,
+  BlockInputEvents,
+  Color,
+  Component,
+  EventTouch,
+  Graphics,
+  HorizontalAlign,
+  Label,
+  Layers,
+  Node,
+  Overflow,
+  ResolutionPolicy,
+  UITransform,
+  VerticalAlign,
+  view,
+} from 'cc';
+import { LEVELS, levelById } from '../data/levels';
+import { computeLayout, DESIGN_H, DESIGN_W, layoutTiles, THEME, type PxRect } from '../core/layout';
+import { MatchSession } from '../core/session';
+import { bambooBars, faceById, type TileFace } from '../core/tileset';
+import { COPY } from '../core/types';
+
+const { ccclass } = _decorator;
+
+/**
+ * Builds the whole portrait UI in code so the scene stays a canvas plus this component.
+ * Rules live in assets/scripts/core and are shared with preview/main.ts.
+ */
+@ccclass('GameRoot')
+export class GameRoot extends Component {
+  private session: MatchSession | null = null;
+  private home!: Node;
+  private play!: Node;
+  private modal!: Node;
+  private levelLabel!: Label;
+  private remainLabel!: Label;
+  private toastNode!: Node;
+  private toastLabel!: Label;
+  private tileRoot!: Node;
+  private modalCard!: Node;
+  private modalTitle!: Label;
+  private modalBody!: Label;
+  private modalButtons!: Node;
+  private toastGen = 0;
+  private width = DESIGN_W;
+  private height = DESIGN_H;
+
+  start(): void {
+    view.setDesignResolutionSize(DESIGN_W, DESIGN_H, ResolutionPolicy.FIXED_WIDTH);
+    this.width = DESIGN_W;
+    this.height = DESIGN_H;
+    this.node.layer = Layers.Enum.UI_2D;
+    this.buildStatic();
+    this.showHome();
+  }
+
+  private buildStatic(): void {
+    const bg = this.panel(this.node, { x: 0, y: 0, w: this.width, h: this.height }, THEME.bg, 0);
+    bg.setSiblingIndex(0);
+    const full: PxRect = { x: 0, y: 0, w: this.width, h: this.height };
+    this.home = this.make('Home', this.node);
+    this.play = this.make('Play', this.node);
+    this.modal = this.make('Modal', this.node);
+    this.place(this.home, full);
+    this.place(this.play, full);
+    this.place(this.modal, full);
+    this.buildHome();
+    this.buildPlay();
+    this.buildModal();
+    this.modal.active = false;
+  }
+
+  private buildHome(): void {
+    this.paint(this.home, color(THEME.bg), 0);
+    this.labelOn(this.home, COPY.gameTitle, 56, color(THEME.ink), { x: 36, y: 48, w: 648, h: 80 });
+    this.labelOn(this.home, COPY.homeLead, 28, color(THEME.inkSoft), { x: 36, y: 132, w: 648, h: 80 });
+    const rules = `${COPY.how1}\n${COPY.how2}\n${COPY.how3}`;
+    const rulesNode = this.labelOn(this.home, rules, 28, color(THEME.ink), { x: 36, y: 220, w: 648, h: 140 });
+    rulesNode.horizontalAlign = HorizontalAlign.LEFT;
+    rulesNode.overflow = Overflow.SHRINK;
+    LEVELS.forEach((level, index) => {
+      const rect = homeButton(index);
+      const button = this.button(
+        this.home,
+        `第 ${level.id} 关  ${level.title}\n${level.blurb}`,
+        rect,
+        () => this.startLevel(level.id),
+        30,
+      );
+      button.label.overflow = Overflow.SHRINK;
+    });
+  }
+
+  private buildPlay(): void {
+    const layout = computeLayout(this.width, this.height);
+    this.panel(this.play, layout.table, THEME.bgDeep, 24);
+    this.panel(this.play, layout.pool, THEME.panel, 22, THEME.line, 4);
+    for (const slot of layout.slots) {
+      const node = this.panel(this.play, slot, THEME.cream, 14, THEME.slotLine, 3);
+      this.labelOn(node, '空', 36, color(THEME.slotLine), { x: 0, y: 0, w: slot.w, h: slot.h });
+    }
+    this.tileRoot = this.make('Tiles', this.play);
+    this.place(this.tileRoot, { x: 0, y: 0, w: this.width, h: this.height });
+    this.panel(this.play, layout.topBar, THEME.topBar, 0);
+    this.labelOn(this.play, COPY.gameTitle, 26, color(THEME.btnText), layout.title).horizontalAlign = HorizontalAlign.LEFT;
+    this.levelLabel = this.labelOn(this.play, '', 36, color(THEME.btnText), layout.levelText);
+    this.levelLabel.horizontalAlign = HorizontalAlign.LEFT;
+    this.levelLabel.isBold = true;
+    this.remainLabel = this.labelOn(this.play, '', 26, color(THEME.btnText), layout.remainText);
+    this.button(this.play, COPY.select, layout.selectBtn, () => this.openModal('leave'), 32, THEME.btnText, THEME.ink);
+    for (const spec of layout.buttons) {
+      this.button(this.play, spec.label, spec.rect, () => this.onBar(spec.id), 40);
+    }
+    this.toastNode = this.panel(this.play, { x: 80, y: 1000, w: 560, h: 72 }, THEME.ink, 16);
+    this.toastLabel = this.labelOn(this.toastNode, '', 30, color(THEME.btnText), { x: 0, y: 0, w: 560, h: 72 });
+    this.toastNode.active = false;
+  }
+
+  private buildModal(): void {
+    const dim = this.panel(this.modal, { x: 0, y: 0, w: this.width, h: this.height }, '#1C1008', 0);
+    const dimGraphics = dim.getComponent(Graphics);
+    if (dimGraphics) dimGraphics.fillColor = new Color(28, 16, 8, 170);
+    dim.addComponent(BlockInputEvents);
+    this.modalCard = this.panel(this.modal, { x: 60, y: 390, w: 600, h: 460 }, THEME.panel, 28, THEME.ink, 6);
+    this.modalTitle = this.labelOn(this.modalCard, '', 60, color(THEME.ink), { x: 24, y: 36, w: 552, h: 100 });
+    this.modalTitle.isBold = true;
+    this.modalBody = this.labelOn(this.modalCard, '', 28, color(THEME.inkSoft), { x: 36, y: 140, w: 528, h: 80 });
+    this.modalButtons = this.make('Actions', this.modalCard);
+    this.place(this.modalButtons, { x: 36, y: 230, w: 528, h: 200 });
+  }
+
+  private showHome(): void {
+    this.session = null;
+    this.home.active = true;
+    this.play.active = false;
+    this.modal.active = false;
+  }
+
+  private startLevel(id: number): void {
+    this.session = new MatchSession(levelById(id));
+    this.home.active = false;
+    this.play.active = true;
+    this.modal.active = false;
+    this.refresh();
+    if (id === 1) this.toast(COPY.level1Tip);
+  }
+
+  private refresh(): void {
+    const session = this.session;
+    if (!session) return;
+    this.levelLabel.string = `${COPY.levelLabel(session.level.id)}  ${session.level.title}`;
+    this.remainLabel.string = COPY.remain(session.boardLeft());
+    this.tileRoot.removeAllChildren();
+    const layout = computeLayout(this.width, this.height);
+    const placed = layoutTiles(session.tiles, layout.table);
+    const byId = new Map(placed.placed.map((item) => [item.id, item]));
+    const pool = session.getPool();
+    const draw: Array<{ id: number; rect: PxRect; layer: number }> = [];
+    for (const tile of session.tiles) {
+      if (session.isGone(tile.id)) continue;
+      const slot = pool.indexOf(tile.id);
+      const rect = slot >= 0 ? layout.slots[slot] : byId.get(tile.id)!.rect;
+      draw.push({ id: tile.id, rect, layer: slot >= 0 ? 20 : byId.get(tile.id)!.layer });
+    }
+    draw.sort((a, b) => a.layer - b.layer);
+    for (const item of draw) {
+      const node = this.make('Tile' + item.id, this.tileRoot);
+      this.place(node, item.rect);
+      this.paintTile(node, session.typeOf(item.id), item.rect.w, item.rect.h, session.isCoveredTile(item.id));
+      if (session.hintId === item.id) this.outline(node, color(THEME.hint), 6);
+      if (session.isFree(item.id)) {
+        node.on(Node.EventType.TOUCH_END, (event: EventTouch) => {
+          event.propagationStopped = true;
+          this.onTile(item.id);
+        }, this);
+      }
+    }
+  }
+
+  private onTile(id: number): void {
+    const session = this.session;
+    if (!session || session.status !== 'play' || this.modal.active) return;
+    const outcome = session.tap(id);
+    if (outcome.kind === 'reject') return;
+    this.refresh();
+    if (outcome.kind === 'win') this.openModal('win');
+    else if (outcome.kind === 'lose') this.openModal('lose');
+  }
+
+  private onBar(id: 'undo' | 'hint' | 'shuffle'): void {
+    const session = this.session;
+    if (!session || this.modal.active || session.status !== 'play') return;
+    if (id === 'undo') {
+      if (!session.undo()) this.toast(COPY.undoEmpty);
+      else this.refresh();
+      return;
+    }
+    if (id === 'hint') {
+      if (session.hint() === null) this.toast(COPY.hintRefuse);
+      else {
+        this.refresh();
+        this.toast(COPY.hintToast);
+      }
+      return;
+    }
+    if (!session.shuffle()) this.toast(COPY.shuffleFail);
+    else {
+      this.refresh();
+      this.toast(COPY.shuffled);
+    }
+  }
+
+  private openModal(kind: 'lose' | 'win' | 'leave'): void {
+    this.modal.active = true;
+    this.modalButtons.removeAllChildren();
+    this.modalBody.node.active = false;
+    if (kind === 'lose') {
+      this.modalTitle.string = COPY.loseTitle;
+      this.modalTitle.color = color(THEME.danger);
+      this.modalAction(COPY.restart, 0, THEME.danger, THEME.dangerText, () => {
+        this.session?.restart();
+        this.modal.active = false;
+        this.refresh();
+      });
+      return;
+    }
+    if (kind === 'win') {
+      this.modalTitle.string = COPY.winTitle;
+      this.modalTitle.color = color(THEME.ok);
+      const levelId = this.session ? this.session.level.id : 1;
+      const hasNext = LEVELS.some((level) => level.id === levelId + 1);
+      this.modalAction(hasNext ? COPY.next : COPY.backToLevels, 0, THEME.ok, THEME.okText, () => {
+        this.modal.active = false;
+        if (hasNext) this.startLevel(levelId + 1);
+        else this.showHome();
+      });
+      this.modalAction(COPY.replayLevel, 1, THEME.cream, THEME.ink, () => {
+        this.session?.restart();
+        this.modal.active = false;
+        this.refresh();
+      });
+      return;
+    }
+    this.modalTitle.string = COPY.leaveTitle;
+    this.modalTitle.color = color(THEME.ink);
+    this.modalBody.node.active = true;
+    this.modalBody.string = '这一关的进度不会保留。';
+    this.modalAction(COPY.keepPlaying, 0, THEME.ok, THEME.okText, () => {
+      this.modal.active = false;
+    });
+    this.modalAction(COPY.goSelect, 1, THEME.cream, THEME.ink, () => this.showHome());
+  }
+
+  private modalAction(text: string, index: number, bg: string, ink: string, onClick: () => void): void {
+    const width = 528;
+    const height = 96;
+    const rect = { x: 0, y: index * (height + 14), w: width, h: height };
+    this.button(this.modalButtons, text, rect, onClick, 36, bg, ink);
+  }
+
+  private toast(text: string): void {
+    const gen = ++this.toastGen;
+    this.toastLabel.string = text;
+    this.toastNode.active = true;
+    this.scheduleOnce(() => {
+      if (gen === this.toastGen) this.toastNode.active = false;
+    }, 1.6);
+  }
+
+  private button(parent: Node, text: string, rect: PxRect, onClick: () => void, fontSize: number, bg = THEME.btn, ink = THEME.btnText): { node: Node; label: Label } {
+    const node = this.panel(parent, rect, bg, 18);
+    const label = this.labelOn(node, text, fontSize, color(ink), { x: 8, y: 8, w: rect.w - 16, h: rect.h - 16 });
+    label.isBold = true;
+    node.on(Node.EventType.TOUCH_END, (event: EventTouch) => {
+      event.propagationStopped = true;
+      onClick();
+    }, this);
+    return { node, label };
+  }
+
+  private panel(parent: Node, rect: PxRect, fill: string, radius: number, stroke?: string, line = 0): Node {
+    const node = this.make('Panel', parent);
+    this.place(node, rect);
+    this.paint(node, color(fill), radius, stroke ? color(stroke) : undefined, line);
+    return node;
+  }
+
+  private paint(node: Node, fill: Color, radius: number, stroke?: Color, line = 0): void {
+    const ui = node.getComponent(UITransform)!;
+    const g = node.getComponent(Graphics) || node.addComponent(Graphics);
+    const w = ui.width;
+    const h = ui.height;
+    g.clear();
+    g.fillColor = fill;
+    g.roundRect(-w / 2, -h / 2, w, h, radius);
+    g.fill();
+    if (stroke && line > 0) {
+      g.lineWidth = line;
+      g.strokeColor = stroke;
+      g.roundRect(-w / 2 + line, -h / 2 + line, w - line * 2, h - line * 2, Math.max(0, radius - line));
+      g.stroke();
+    }
+  }
+
+  private paintTile(node: Node, type: string, w: number, h: number, covered: boolean): void {
+    const face = faceById(type);
+    this.paint(node, color(covered ? '#E7E0D6' : THEME.cream), Math.max(8, w * 0.1), color(THEME.ink), 3);
+    const stripe = this.make('Stripe', node);
+    const stripeH = Math.max(8, h * 0.1);
+    this.place(stripe, { x: 0, y: 0, w, h: stripeH });
+    this.paint(stripe, color(face.stripe), 0);
+    if (face.pips) this.drawPips(node, face, w, h);
+    if (face.bars) this.drawBars(node, face.bars, w, h);
+    if (face.glyph) {
+      const glyph = this.labelOn(node, face.glyph, Math.max(28, w * 0.46), color(face.ink), {
+        x: 0,
+        y: h * 0.18,
+        w,
+        h: h * 0.42,
+      });
+      glyph.isBold = true;
+      if (face.sub) {
+        const sub = this.labelOn(node, face.sub, Math.max(22, w * 0.32), color(face.subInk), {
+          x: 0,
+          y: h * 0.55,
+          w,
+          h: h * 0.28,
+        });
+        sub.isBold = true;
+      }
+    }
+    const corner = this.labelOn(node, face.corner, Math.max(14, w * 0.18), color(THEME.inkSoft), {
+      x: w * 0.55,
+      y: h * 0.72,
+      w: w * 0.4,
+      h: h * 0.24,
+    });
+    corner.horizontalAlign = HorizontalAlign.RIGHT;
+  }
+
+  private drawPips(node: Node, face: TileFace, w: number, h: number): void {
+    const g = node.getComponent(Graphics) || node.addComponent(Graphics);
+    for (const pip of face.pips || []) {
+      const radius = (pip.r / 100) * Math.min(w, h);
+      const cx = (pip.x / 100) * w - w / 2;
+      const cy = h / 2 - (pip.y / 100) * h;
+      g.fillColor = color(pip.color === 'red' ? '#C62828' : pip.color === 'blue' ? '#1651B0' : '#1B7A32');
+      g.circle(cx, cy, radius);
+      g.fill();
+    }
+  }
+
+  private drawBars(node: Node, count: number, w: number, h: number): void {
+    const g = node.getComponent(Graphics) || node.addComponent(Graphics);
+    g.fillColor = color('#1B7A32');
+    for (const bar of bambooBars(count)) {
+      const bx = (bar.x / 100) * w - w / 2;
+      const by = h / 2 - ((bar.y + bar.h) / 100) * h;
+      g.roundRect(bx, by, (bar.w / 100) * w, (bar.h / 100) * h, 4);
+      g.fill();
+    }
+  }
+
+  private outline(node: Node, stroke: Color, line: number): void {
+    const ui = node.getComponent(UITransform)!;
+    const g = node.getComponent(Graphics) || node.addComponent(Graphics);
+    g.lineWidth = line;
+    g.strokeColor = stroke;
+    g.roundRect(-ui.width / 2 - 2, -ui.height / 2 - 2, ui.width + 4, ui.height + 4, 12);
+    g.stroke();
+  }
+
+  private labelOn(parent: Node, text: string, size: number, ink: Color, rect: PxRect): Label {
+    const node = this.make('Label', parent);
+    this.place(node, rect);
+    const label = node.addComponent(Label);
+    label.string = text;
+    label.fontSize = size;
+    label.lineHeight = size + 8;
+    label.color = ink;
+    label.useSystemFont = true;
+    label.fontFamily = 'Microsoft YaHei';
+    label.horizontalAlign = HorizontalAlign.CENTER;
+    label.verticalAlign = VerticalAlign.CENTER;
+    label.overflow = Overflow.SHRINK;
+    return label;
+  }
+
+  private make(name: string, parent: Node): Node {
+    const node = new Node(name);
+    node.layer = parent.layer || Layers.Enum.UI_2D;
+    node.addComponent(UITransform);
+    parent.addChild(node);
+    return node;
+  }
+
+  /** Top-left rect inside the parent. The parent must already have a content size. */
+  private place(node: Node, rect: PxRect): void {
+    const parentUi = node.parent?.getComponent(UITransform);
+    const ui = node.getComponent(UITransform)!;
+    ui.setAnchorPoint(0.5, 0.5);
+    ui.setContentSize(rect.w, rect.h);
+    const pw = parentUi && parentUi.width > 0 ? parentUi.width : this.width;
+    const ph = parentUi && parentUi.height > 0 ? parentUi.height : this.height;
+    node.setPosition(rect.x + rect.w / 2 - pw / 2, ph / 2 - (rect.y + rect.h / 2), 0);
+  }
+}
+
+function color(hex: string): Color {
+  const next = new Color();
+  next.fromHEX(hex);
+  return next;
+}
+
+function homeButton(index: number): PxRect {
+  const col = index % 2;
+  const row = Math.floor(index / 2);
+  const w = 320;
+  const h = 112;
+  const gapX = 16;
+  const gapY = 12;
+  const x = (DESIGN_W - (w * 2 + gapX)) / 2 + col * (w + gapX);
+  const y = 390 + row * (h + gapY);
+  return { x, y, w, h };
+}

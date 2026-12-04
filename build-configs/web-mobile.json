@@ -1,0 +1,14 @@
+{
+  "platform": "web-mobile",
+  "buildPath": "project://build",
+  "debug": true,
+  "md5Cache": false,
+  "sourceMaps": false,
+  "startScene": "b7e2d4c1-8a35-4f6b-9d27-3e1c8a5b6f70",
+  "scenes": [
+    {
+      "url": "db://assets/scenes/Main.scene",
+      "uuid": "b7e2d4c1-8a35-4f6b-9d27-3e1c8a5b6f70"
+    }
+  ]
+}

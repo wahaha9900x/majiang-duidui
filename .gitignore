@@ -1,0 +1,10 @@
+library/
+temp/
+local/
+build/
+profiles/
+native/
+node_modules/
+.creator/
+temp-build/
+.DS_Store
