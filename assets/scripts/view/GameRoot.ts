@@ -79,17 +79,7 @@ export class GameRoot extends Component {
     const rulesNode = this.labelOn(this.home, rules, 28, color(THEME.ink), { x: 36, y: 220, w: 648, h: 140 });
     rulesNode.horizontalAlign = HorizontalAlign.LEFT;
     rulesNode.overflow = Overflow.SHRINK;
-    LEVELS.forEach((level, index) => {
-      const rect = homeButton(index);
-      const button = this.button(
-        this.home,
-        `第 ${level.id} 关  ${level.title}\n${level.blurb}`,
-        rect,
-        () => this.startLevel(level.id),
-        30,
-      );
-      button.label.overflow = Overflow.SHRINK;
-    });
+    LEVELS.forEach((level, index) => this.levelButton(index, level.id, level.title, level.blurb));
   }
 
   private buildPlay(): void {
@@ -268,6 +258,35 @@ export class GameRoot extends Component {
     }, 1.6);
   }
 
+  /** Title and blurb sit in their own boxes so a long subtitle cannot cover the line above or the next button. */
+  private levelButton(index: number, id: number, title: string, blurb: string): void {
+    const rect = homeButton(index);
+    const node = this.panel(this.home, rect, THEME.cream, 18, THEME.ink, 4);
+    const heading = this.labelOn(node, `第 ${id} 关  ${title}`, 32, color(THEME.ink), {
+      x: 16,
+      y: 14,
+      w: rect.w - 32,
+      h: 48,
+    });
+    heading.horizontalAlign = HorizontalAlign.LEFT;
+    heading.verticalAlign = VerticalAlign.CENTER;
+    heading.isBold = true;
+    heading.overflow = Overflow.SHRINK;
+    const detail = this.labelOn(node, blurb, 22, color(THEME.inkSoft), {
+      x: 16,
+      y: 66,
+      w: rect.w - 32,
+      h: 36,
+    });
+    detail.horizontalAlign = HorizontalAlign.LEFT;
+    detail.verticalAlign = VerticalAlign.CENTER;
+    detail.overflow = Overflow.SHRINK;
+    node.on(Node.EventType.TOUCH_END, (event: EventTouch) => {
+      event.propagationStopped = true;
+      this.startLevel(id);
+    }, this);
+  }
+
   private button(parent: Node, text: string, rect: PxRect, onClick: () => void, fontSize: number, bg = THEME.btn, ink = THEME.btnText): { node: Node; label: Label } {
     const node = this.panel(parent, rect, bg, 18);
     const label = this.labelOn(node, text, fontSize, color(ink), { x: 8, y: 8, w: rect.w - 16, h: rect.h - 16 });
@@ -417,7 +436,7 @@ function homeButton(index: number): PxRect {
   const col = index % 2;
   const row = Math.floor(index / 2);
   const w = 320;
-  const h = 112;
+  const h = 120;
   const gapX = 16;
   const gapY = 12;
   const x = (DESIGN_W - (w * 2 + gapX)) / 2 + col * (w + gapX);

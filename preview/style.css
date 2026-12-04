@@ -77,13 +77,14 @@ button { font-family: inherit; }
 }
 
 .levels button {
-  min-height: 112px;
+  position: relative;
+  min-height: 124px;
   text-align: left;
   background: var(--cream);
   color: var(--ink);
   border: 4px solid var(--ink);
   border-radius: 18px;
-  padding: 10px 16px;
+  padding: 12px 16px 10px;
   overflow: hidden;
 }
 
@@ -97,9 +98,16 @@ button { font-family: inherit; }
 }
 
 .levels .sub {
+  position: static;
   display: block;
-  margin-top: 6px;
+  left: auto;
+  right: auto;
+  top: auto;
+  margin-top: 4px;
   font-size: 22px;
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: left;
   color: var(--ink-soft);
 }
 
@@ -225,8 +233,8 @@ button { font-family: inherit; }
   75% { transform: translateX(10px); }
 }
 
-.stripe { position: absolute; left: 0; right: 0; top: 0; height: 9%; }
-.glyph {
+.tile .stripe { position: absolute; left: 0; right: 0; top: 0; height: 9%; }
+.tile .glyph {
   position: absolute;
   left: 0;
   right: 0;
@@ -236,7 +244,7 @@ button { font-family: inherit; }
   font-size: 1.2em;
   line-height: 1;
 }
-.sub {
+.tile .sub {
   position: absolute;
   left: 0;
   right: 0;
@@ -246,7 +254,7 @@ button { font-family: inherit; }
   font-size: 0.78em;
   line-height: 1;
 }
-.corner {
+.tile .corner {
   position: absolute;
   right: 7%;
   bottom: 5%;
@@ -254,7 +262,7 @@ button { font-family: inherit; }
   font-weight: 700;
   color: var(--ink-soft);
 }
-.pips, .bars { position: absolute; inset: 0; }
+.tile .pips, .tile .bars { position: absolute; inset: 0; }
 .pip {
   position: absolute;
   border-radius: 50%;
@@ -264,7 +272,7 @@ button { font-family: inherit; }
 .pip.red { background: #c62828; }
 .pip.blue { background: #1651b0; }
 .pip.green { background: #1b7a32; }
-.bars i {
+.tile .bars i {
   position: absolute;
   border-radius: 7px;
   background: linear-gradient(#3aaa52, #14612a);

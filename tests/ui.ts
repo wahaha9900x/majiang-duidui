@@ -62,7 +62,34 @@ async function main(): Promise<void> {
   if (title !== COPY.gameTitle) fail('home title ' + title);
   const levelButtons = await page.locator('.levels button').count();
   if (levelButtons !== 10) fail('expected 10 level buttons, got ' + levelButtons);
+  const overlap = await page.evaluate(() => {
+    function box(node: Element) {
+      const r = node.getBoundingClientRect();
+      return { x: r.x, y: r.y, r: r.right, b: r.bottom, w: r.width, h: r.height };
+    }
+    function hits(a: { x: number; y: number; r: number; b: number }, b: { x: number; y: number; r: number; b: number }) {
+      return a.x < b.r - 1 && a.r > b.x + 1 && a.y < b.b - 1 && a.b > b.y + 1;
+    }
+    const buttons = [...document.querySelectorAll('.levels button')];
+    const problems: string[] = [];
+    buttons.forEach((button, index) => {
+      const subs = [...button.querySelectorAll('.sub')].map(box);
+      if (subs.length < 2) problems.push(`level ${index + 1} missing subtitles`);
+      if (subs.length >= 2 && hits(subs[0], subs[1])) problems.push(`level ${index + 1} subtitles overlap`);
+      const own = box(button);
+      for (const sub of subs) {
+        if (sub.x < own.x - 1 || sub.r > own.r + 1 || sub.y < own.y - 1 || sub.b > own.b + 1) {
+          problems.push(`level ${index + 1} subtitle spills out of its button`);
+        }
+        const style = getComputedStyle(button.querySelector('.sub')!);
+        if (style.position === 'absolute') problems.push(`level ${index + 1} subtitle is absolute`);
+      }
+    });
+    return problems;
+  });
+  if (overlap.length) fail(overlap.join('; '));
   await shot(page, 'home');
+  await shot(page, 'level-select');
 
   await openLevel(page, 1);
   const slots = await page.locator('.slot').count();
