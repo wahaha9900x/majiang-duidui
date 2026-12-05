@@ -40,6 +40,7 @@ const modal = el('div', 'modal');
 const modalCard = el('div', 'modal-card');
 modalCard.className = 'modal-card';
 const modalTitle = el('h2', 'modal-title');
+const modalTiles = el('div', 'modal-tiles');
 const modalBody = el('p', 'modal-body');
 const modalActions = el('div', 'modal-actions');
 const barButtons: HTMLButtonElement[] = [];
@@ -56,7 +57,8 @@ play.hidden = true;
 stage.append(home, play);
 play.append(topbar, pool, table, title, levelText, remainText, selectBtn, pieces, trayHint, toast, modal);
 modal.append(modalCard);
-modalCard.append(modalTitle, modalBody, modalActions);
+modalCard.append(modalTitle, modalTiles, modalBody, modalActions);
+modalTiles.hidden = true;
 
 function el(tag: string, id: string): HTMLDivElement {
   const node = document.createElement(tag);
@@ -204,7 +206,7 @@ function renderBoard(animate: boolean): void {
   const byId = new Map(placed.placed.map((item) => [item.id, item]));
   const poolIds = session.getPool();
   levelText.textContent = `${COPY.levelLabel(session.level.id)}  ${session.level.title}`;
-  remainText.textContent = COPY.remain(session.boardLeft());
+  remainText.textContent = COPY.remain(session.pairsLeft());
   const alive = new Set<number>();
   for (const tile of session.tiles) {
     if (session.isGone(tile.id)) continue;
@@ -424,11 +426,12 @@ function armStuckFail(): void {
 
 function onUndo(): void {
   if (!session || busy || !modal.hidden) return;
-  cancelFail();
-  if (!session.undo()) {
+  if (!session.canUndo()) {
     showToast(COPY.undoEmpty);
     return;
   }
+  cancelFail();
+  session.undo();
   renderBoard(false);
 }
 
@@ -462,10 +465,25 @@ function openModal(kind: 'lose' | 'win' | 'leave'): void {
   modalBody.hidden = true;
   modalBody.textContent = '';
   modalActions.innerHTML = '';
+  modalTiles.hidden = true;
+  modalTiles.innerHTML = '';
   modalTitle.className = '';
   if (kind === 'lose') {
+    session?.lockEnd();
     modalTitle.textContent = COPY.loseTitle;
     modalTitle.style.color = '#9d2c1e';
+    const poolIds = session?.getPool() ?? [];
+    if (poolIds.length > 0) {
+      modalTiles.hidden = false;
+      for (const id of poolIds) {
+        const face = faceById(session!.typeOf(id));
+        const tile = document.createElement('div');
+        tile.className = `modal-tile${face.id === 'bai' ? ' bai' : ''}`;
+        tile.dataset.type = face.id;
+        tile.innerHTML = `<span class="shell">${faceMarkup(face.id)}</span>`;
+        modalTiles.append(tile);
+      }
+    }
     addModalButton(COPY.restart, 'danger', () => {
       session?.restart();
       modal.hidden = true;

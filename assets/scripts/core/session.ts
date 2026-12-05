@@ -30,6 +30,8 @@ export class MatchSession {
   private hist: Hist[] = [];
   private witness: number[] | null;
   private witnessIndex = 0;
+  /** True once the end dialog is on screen. Undo stays available during the stuck buffer before that. */
+  private endLocked = false;
   private readonly initialTypes: string[];
   private readonly initialSolution: number[];
 
@@ -50,6 +52,7 @@ export class MatchSession {
     this.hist = [];
     this.witness = this.initialSolution.slice();
     this.witnessIndex = 0;
+    this.endLocked = false;
     this.rng = mulberry32(this.level.id * 10007 + 17);
   }
 
@@ -85,8 +88,18 @@ export class MatchSession {
     return boardCount(this.sim);
   }
 
+  /** Pairs still on the table or sitting in the tray. Clears reduce this; moving a tile into the tray does not. */
+  pairsLeft(): number {
+    return (this.boardLeft() + this.sim.pool.length) / 2;
+  }
+
+  /** Undo is allowed through the stuck-tray buffer, and refused once the end dialog is showing. */
   canUndo(): boolean {
-    return this.hist.length > 0 && this.status === 'play';
+    return this.hist.length > 0 && !this.endLocked && this.status !== 'win';
+  }
+
+  lockEnd(): void {
+    this.endLocked = true;
   }
 
   tap(id: number): TapOutcome {
@@ -105,6 +118,7 @@ export class MatchSession {
   }
 
   undo(): boolean {
+    if (!this.canUndo()) return false;
     const snap = this.hist.pop();
     if (!snap) return false;
     this.restore(snap);
@@ -112,20 +126,31 @@ export class MatchSession {
   }
 
   /**
-   * Point at the next tap of a winning line.
-   * Returns null when search cannot prove a win inside its budget — the UI must say so
-   * and must not highlight a guess.
+   * Highlight a tile that can legally form or finish a pair.
+   * A stored line is only used when no such pair is sitting free; a failed search never guesses.
    */
   hint(): number | null {
     if (this.status !== 'play') return null;
-    if (!this.witness || this.witnessIndex >= this.witness.length) {
-      const found = solve(this.sim);
-      if (!found.solution || found.solution.length === 0) return null;
-      this.witness = found.solution;
+    const clearable = this.clearableTile();
+    if (clearable !== null) {
+      this.hintId = clearable;
+      return clearable;
+    }
+    if (!this.witness || this.witnessIndex >= this.witness.length || !this.isLegal(this.witness[this.witnessIndex])) {
+      this.witness = null;
       this.witnessIndex = 0;
+      const found = solve(this.sim);
+      if (!found.solution || found.solution.length === 0) {
+        this.hintId = null;
+        return null;
+      }
+      this.witness = found.solution;
     }
     const id = this.witness[this.witnessIndex];
-    if (id === undefined || !this.isLegal(id)) return null;
+    if (id === undefined || !this.isLegal(id)) {
+      this.hintId = null;
+      return null;
+    }
     this.hintId = id;
     return id;
   }
@@ -161,6 +186,30 @@ export class MatchSession {
   winningLine(): number[] | null {
     if (!this.ensureWitness()) return null;
     return this.witness!.slice(this.witnessIndex);
+  }
+
+  /** An uncovered tile that can enter the tray and immediately finish a pair, or start one whose partner is also free. */
+  private clearableTile(): number | null {
+    const free: number[] = [];
+    for (const tile of this.tiles) if (this.isFree(tile.id)) free.push(tile.id);
+    for (const id of free) {
+      if (this.poolHas(this.typeOf(id))) return id;
+    }
+    if (this.sim.pool.length >= 4) return null;
+    const counts = new Map<string, number>();
+    for (const id of free) {
+      const type = this.typeOf(id);
+      counts.set(type, (counts.get(type) || 0) + 1);
+    }
+    for (const id of free) {
+      if ((counts.get(this.typeOf(id)) || 0) >= 2) return id;
+    }
+    return null;
+  }
+
+  private poolHas(type: string): boolean {
+    for (const id of this.sim.pool) if (this.typeOf(id) === type) return true;
+    return false;
   }
 
   private isLegal(id: number): boolean {

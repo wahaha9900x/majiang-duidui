@@ -3,7 +3,7 @@ import { resolve } from 'path';
 import { BLUEPRINTS } from '../assets/scripts/core/blueprints';
 import { generateLevel } from '../assets/scripts/core/generate-level';
 import { gridLayer, mulberry32 } from '../assets/scripts/core/geom';
-import { computeLayout, layoutTiles } from '../assets/scripts/core/layout';
+import { computeLayout, landingSlots, layoutTiles } from '../assets/scripts/core/layout';
 import { auditSolution } from '../assets/scripts/core/sequence';
 import { MatchSession } from '../assets/scripts/core/session';
 import { applyTap, makeSim } from '../assets/scripts/core/sim';
@@ -174,7 +174,7 @@ function shippedLevels(): void {
     playLine(level, level.solution);
     const session = new MatchSession(level);
     const hinted = session.hint();
-    check(hinted === level.solution[0], `level ${level.id} hint starts on the stored line`);
+    check(hinted !== null && (session.isFree(hinted) || hinted === level.solution[0]), `level ${level.id} hint is playable`);
     while (session.status === 'play') {
       const id = session.hint();
       check(id !== null, `level ${level.id} hint refused on its own line`);
@@ -251,8 +251,14 @@ function lossesAndTutorial(): void {
         for (let step = 0; step < loss!.length - 1; step++) played.tap(loss![step]);
         const stuck = played.tap(loss![loss!.length - 1]);
         check(stuck.kind === 'lose' && played.status === 'lose', 'stuck marks the session');
+        check(played.canUndo(), 'canUndo stays true before the end dialog');
         check(played.undo() && played.status === 'play', 'undo during a stuck tray cancels the fail');
         check(played.getPool().length === 3, 'undo removed the fourth tray tile');
+        const locked = new MatchSession(level);
+        for (const id of loss!) locked.tap(id);
+        check(locked.canUndo(), 'buffer still allows undo');
+        locked.lockEnd();
+        check(!locked.canUndo() && !locked.undo(), 'dialog locks undo');
       }
       else check(outcome.kind === 'move', `level ${level.id} losing line broke early ${outcome.kind}`);
     }
@@ -293,6 +299,44 @@ function solverAgreesOnSmallBoards(): void {
   check(mismatches === 0, `match-first search disagreed with full search ${mismatches} times`);
 }
 
+function pairsAndHintOffLine(): void {
+  const tiles: TileGeom[] = [0, 2, 4, 6].map((c, id) => ({ id, c, r: 0, layer: 0 }));
+  const level: LevelData = {
+    id: 99,
+    title: '试',
+    blurb: '',
+    tiles,
+    types: ['A', 'A', 'B', 'B'],
+    solution: [0, 1, 2, 3],
+    maxPool: 1,
+  };
+  const session = new MatchSession(level);
+  check(session.pairsLeft() === 2, 'two pairs at the start');
+  check(COPY.remain(session.pairsLeft()) === '剩余 2 对', 'pair copy');
+  session.tap(2);
+  check(session.pairsLeft() === 2, 'moving into the tray does not spend a pair');
+  const hinted = session.hint();
+  check(hinted === 3, 'off-line hint finishes the B pair, got ' + hinted);
+  check(session.isFree(hinted!), 'hinted tile is free');
+  session.tap(hinted!);
+  check(session.pairsLeft() === 1, 'clearing B leaves one pair');
+  const next = session.hint();
+  check(next === 0 || next === 1, 'hint then offers the remaining pair');
+
+  const buried = new MatchSession(LEVELS.find((item) => new Set(item.types).size >= 8)!);
+  const loss = findLosingLine(makeSim(buried.level.tiles, buried.level.types.slice()), 100000);
+  check(loss !== null, 'need a stuck line for the dead-hint case');
+  for (let i = 0; i < loss!.length - 1; i++) buried.tap(loss![i]);
+  const offer = buried.hint();
+  if (offer !== null) {
+    check(buried.isFree(offer), 'off-line hint is free');
+    const type = buried.typeOf(offer);
+    const poolMatch = buried.getPool().some((id) => buried.typeOf(id) === type);
+    const freeCopies = buried.level.tiles.filter((tile) => buried.isFree(tile.id) && buried.typeOf(tile.id) === type).length;
+    check(poolMatch || freeCopies >= 2, 'hint is a real pair, not a random tile');
+  }
+}
+
 function tapTargets(): void {
   const layout = computeLayout();
   for (const level of LEVELS) {
@@ -302,6 +346,14 @@ function tapTargets(): void {
   }
   for (const button of layout.buttons) {
     check(button.rect.h >= 120 && button.rect.w >= 160, 'bottom button size');
+  }
+  const pool = layout.pool;
+  const fifth = landingSlots(4, true, layout);
+  check(fifth.length === 5, 'temporary fifth slot');
+  for (const slot of fifth) {
+    check(slot.x >= pool.x + 24 && slot.x + slot.w <= pool.x + pool.w - 24, 'fifth row stays inside the tray horizontally');
+    check(slot.y >= pool.y + 12 && slot.y + slot.h <= pool.y + pool.h - 12, 'fifth row stays inside the tray vertically');
+    check(slot.w >= 90 && slot.h >= 120, 'fifth-slot tiles stay readable');
   }
 }
 
@@ -330,6 +382,7 @@ function main(): void {
   deviationsAndShuffle();
   lossesAndTutorial();
   solverAgreesOnSmallBoards();
+  pairsAndHintOffLine();
   tapTargets();
   bannedCopy();
   console.log(`ok ${checks} checks, ${LEVELS.length} levels`);

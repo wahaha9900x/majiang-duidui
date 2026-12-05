@@ -233,8 +233,8 @@ button { font-family: inherit; }
   75% { transform: translateX(10px); }
 }
 
-.tile .stripe { position: absolute; left: 0; right: 0; top: 0; height: 9%; }
-.tile .glyph {
+.tile .stripe, .modal-tile .stripe { position: absolute; left: 0; right: 0; top: 0; height: 9%; }
+.tile .glyph, .modal-tile .glyph {
   position: absolute;
   left: 0;
   right: 0;
@@ -244,7 +244,7 @@ button { font-family: inherit; }
   font-size: 1.2em;
   line-height: 1;
 }
-.tile .sub {
+.tile .sub, .modal-tile .sub {
   position: absolute;
   left: 0;
   right: 0;
@@ -254,7 +254,7 @@ button { font-family: inherit; }
   font-size: 0.78em;
   line-height: 1;
 }
-.tile .corner {
+.tile .corner, .modal-tile .corner {
   position: absolute;
   right: 7%;
   bottom: 5%;
@@ -262,7 +262,7 @@ button { font-family: inherit; }
   font-weight: 700;
   color: var(--ink-soft);
 }
-.tile .pips, .tile .bars { position: absolute; inset: 0; }
+.tile .pips, .tile .bars, .modal-tile .pips, .modal-tile .bars { position: absolute; inset: 0; }
 .pip {
   position: absolute;
   border-radius: 50%;
@@ -272,13 +272,13 @@ button { font-family: inherit; }
 .pip.red { background: #c62828; }
 .pip.blue { background: #1651b0; }
 .pip.green { background: #1b7a32; }
-.tile .bars i {
+.tile .bars i, .modal-tile .bars i {
   position: absolute;
   border-radius: 7px;
   background: linear-gradient(#3aaa52, #14612a);
   box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.28);
 }
-.tile.bai .glyph {
+.tile.bai .glyph, .modal-tile.bai .glyph {
   top: 30%;
   font-size: 1.05em;
   text-shadow: 0 0 0 #1651b0;
@@ -410,9 +410,34 @@ button { font-family: inherit; }
 
 .modal-card h2 {
   margin: 0;
-  font-size: 64px;
+  font-size: 56px;
   line-height: 1.15;
   text-align: center;
+}
+
+#modal-tiles {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 22px;
+}
+
+.modal-tile {
+  position: relative;
+  width: 112px;
+  height: 146px;
+  font-size: 46px;
+  flex: none;
+}
+
+.modal-tile .shell {
+  position: absolute;
+  inset: 0;
+  background: var(--cream);
+  border: 3px solid #3a2718;
+  border-radius: 12px;
+  box-shadow: 0 5px 0 #c9b18a;
+  overflow: hidden;
 }
 
 .modal-card p {

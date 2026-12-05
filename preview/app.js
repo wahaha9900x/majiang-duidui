@@ -3716,12 +3716,14 @@
     const count = traySlotCount(poolBefore, matching);
     if (count <= 4) return layout.slots;
     const gap = 8;
-    const slotH = layout.slots[0].h;
-    const inner = layout.pool.w - 16;
-    const slotW = Math.min(layout.slots[0].w, (inner - gap * (count - 1)) / count);
+    const padX = 48;
+    const padY = 30;
+    const slotH = Math.min(layout.slots[0].h, layout.pool.h - padY * 2);
+    const inner = layout.pool.w - padX * 2;
+    const slotW = (inner - gap * (count - 1)) / count;
     const total = slotW * count + gap * (count - 1);
     const x0 = layout.pool.x + (layout.pool.w - total) / 2;
-    const y = layout.slots[0].y;
+    const y = layout.pool.y + (layout.pool.h - slotH) / 2;
     const slots2 = [];
     for (let i = 0; i < count; i++) slots2.push({ x: x0 + i * (slotW + gap), y, w: slotW, h: slotH });
     return slots2;
@@ -3857,7 +3859,7 @@
     how3: "\u4E24\u5F20\u4E00\u6837\u7684\u4F1A\u81EA\u52A8\u6D88\u6389",
     level1Tip: "\u70B9\u6700\u4E0A\u9762\u3001\u6CA1\u88AB\u6321\u4F4F\u7684\u724C",
     homeLead: "\u51D1\u9F50\u4E00\u5BF9\u5C31\u4F1A\u6D88\u6389\uFF0C\u6E05\u7A7A\u724C\u684C\u5C31\u8FC7\u5173",
-    remain: (n) => `\u5269\u4F59 ${n} \u5F20`,
+    remain: (n) => `\u5269\u4F59 ${n} \u5BF9`,
     levelLabel: (n) => `\u7B2C ${n} \u5173`
   };
 
@@ -4151,6 +4153,8 @@
       __publicField(this, "hist", []);
       __publicField(this, "witness");
       __publicField(this, "witnessIndex", 0);
+      /** True once the end dialog is on screen. Undo stays available during the stuck buffer before that. */
+      __publicField(this, "endLocked", false);
       __publicField(this, "initialTypes");
       __publicField(this, "initialSolution");
       this.level = level;
@@ -4168,6 +4172,7 @@
       this.hist = [];
       this.witness = this.initialSolution.slice();
       this.witnessIndex = 0;
+      this.endLocked = false;
       this.rng = mulberry32(this.level.id * 10007 + 17);
     }
     getPool() {
@@ -4194,8 +4199,16 @@
     boardLeft() {
       return boardCount(this.sim);
     }
+    /** Pairs still on the table or sitting in the tray. Clears reduce this; moving a tile into the tray does not. */
+    pairsLeft() {
+      return (this.boardLeft() + this.sim.pool.length) / 2;
+    }
+    /** Undo is allowed through the stuck-tray buffer, and refused once the end dialog is showing. */
     canUndo() {
-      return this.hist.length > 0 && this.status === "play";
+      return this.hist.length > 0 && !this.endLocked && this.status !== "win";
+    }
+    lockEnd() {
+      this.endLocked = true;
     }
     tap(id) {
       if (this.status !== "play") return { kind: "reject", reason: "busy" };
@@ -4212,26 +4225,38 @@
       return outcome;
     }
     undo() {
+      if (!this.canUndo()) return false;
       const snap = this.hist.pop();
       if (!snap) return false;
       this.restore(snap);
       return true;
     }
     /**
-     * Point at the next tap of a winning line.
-     * Returns null when search cannot prove a win inside its budget — the UI must say so
-     * and must not highlight a guess.
+     * Highlight a tile that can legally form or finish a pair.
+     * A stored line is only used when no such pair is sitting free; a failed search never guesses.
      */
     hint() {
       if (this.status !== "play") return null;
-      if (!this.witness || this.witnessIndex >= this.witness.length) {
-        const found = solve(this.sim);
-        if (!found.solution || found.solution.length === 0) return null;
-        this.witness = found.solution;
+      const clearable = this.clearableTile();
+      if (clearable !== null) {
+        this.hintId = clearable;
+        return clearable;
+      }
+      if (!this.witness || this.witnessIndex >= this.witness.length || !this.isLegal(this.witness[this.witnessIndex])) {
+        this.witness = null;
         this.witnessIndex = 0;
+        const found = solve(this.sim);
+        if (!found.solution || found.solution.length === 0) {
+          this.hintId = null;
+          return null;
+        }
+        this.witness = found.solution;
       }
       const id = this.witness[this.witnessIndex];
-      if (id === void 0 || !this.isLegal(id)) return null;
+      if (id === void 0 || !this.isLegal(id)) {
+        this.hintId = null;
+        return null;
+      }
       this.hintId = id;
       return id;
     }
@@ -4265,6 +4290,28 @@
     winningLine() {
       if (!this.ensureWitness()) return null;
       return this.witness.slice(this.witnessIndex);
+    }
+    /** An uncovered tile that can enter the tray and immediately finish a pair, or start one whose partner is also free. */
+    clearableTile() {
+      const free = [];
+      for (const tile of this.tiles) if (this.isFree(tile.id)) free.push(tile.id);
+      for (const id of free) {
+        if (this.poolHas(this.typeOf(id))) return id;
+      }
+      if (this.sim.pool.length >= 4) return null;
+      const counts = /* @__PURE__ */ new Map();
+      for (const id of free) {
+        const type = this.typeOf(id);
+        counts.set(type, (counts.get(type) || 0) + 1);
+      }
+      for (const id of free) {
+        if ((counts.get(this.typeOf(id)) || 0) >= 2) return id;
+      }
+      return null;
+    }
+    poolHas(type) {
+      for (const id of this.sim.pool) if (this.typeOf(id) === type) return true;
+      return false;
     }
     isLegal(id) {
       if (!this.isFree(id)) return false;
@@ -4438,6 +4485,7 @@
   var modalCard = el("div", "modal-card");
   modalCard.className = "modal-card";
   var modalTitle = el("h2", "modal-title");
+  var modalTiles = el("div", "modal-tiles");
   var modalBody = el("p", "modal-body");
   var modalActions = el("div", "modal-actions");
   var barButtons = [];
@@ -4452,7 +4500,8 @@
   stage.append(home, play);
   play.append(topbar, pool, table, title, levelText, remainText, selectBtn, pieces, trayHint, toast, modal);
   modal.append(modalCard);
-  modalCard.append(modalTitle, modalBody, modalActions);
+  modalCard.append(modalTitle, modalTiles, modalBody, modalActions);
+  modalTiles.hidden = true;
   function el(tag, id) {
     const node = document.createElement(tag);
     node.id = id;
@@ -4586,7 +4635,7 @@
     const byId = new Map(placed.placed.map((item) => [item.id, item]));
     const poolIds = session.getPool();
     levelText.textContent = `${COPY.levelLabel(session.level.id)}  ${session.level.title}`;
-    remainText.textContent = COPY.remain(session.boardLeft());
+    remainText.textContent = COPY.remain(session.pairsLeft());
     const alive = /* @__PURE__ */ new Set();
     for (const tile of session.tiles) {
       if (session.isGone(tile.id)) continue;
@@ -4793,11 +4842,12 @@
   }
   function onUndo() {
     if (!session || busy || !modal.hidden) return;
-    cancelFail();
-    if (!session.undo()) {
+    if (!session.canUndo()) {
       showToast(COPY.undoEmpty);
       return;
     }
+    cancelFail();
+    session.undo();
     renderBoard(false);
   }
   function onHint() {
@@ -4820,6 +4870,7 @@
     showToast(COPY.shuffled);
   }
   function openModal(kind) {
+    var _a;
     if (!session && kind !== "leave") return;
     modal.hidden = false;
     modal.classList.remove("shown");
@@ -4828,10 +4879,25 @@
     modalBody.hidden = true;
     modalBody.textContent = "";
     modalActions.innerHTML = "";
+    modalTiles.hidden = true;
+    modalTiles.innerHTML = "";
     modalTitle.className = "";
     if (kind === "lose") {
+      session == null ? void 0 : session.lockEnd();
       modalTitle.textContent = COPY.loseTitle;
       modalTitle.style.color = "#9d2c1e";
+      const poolIds = (_a = session == null ? void 0 : session.getPool()) != null ? _a : [];
+      if (poolIds.length > 0) {
+        modalTiles.hidden = false;
+        for (const id of poolIds) {
+          const face = faceById(session.typeOf(id));
+          const tile = document.createElement("div");
+          tile.className = `modal-tile${face.id === "bai" ? " bai" : ""}`;
+          tile.dataset.type = face.id;
+          tile.innerHTML = `<span class="shell">${faceMarkup(face.id)}</span>`;
+          modalTiles.append(tile);
+        }
+      }
       addModalButton(COPY.restart, "danger", () => {
         session == null ? void 0 : session.restart();
         modal.hidden = true;

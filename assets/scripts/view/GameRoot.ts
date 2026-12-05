@@ -46,6 +46,7 @@ export class GameRoot extends Component {
   private toastLabel!: Label;
   private tileRoot!: Node;
   private modalCard!: Node;
+  private modalTiles!: Node;
   private modalTitle!: Label;
   private modalBody!: Label;
   private modalButtons!: Node;
@@ -120,12 +121,15 @@ export class GameRoot extends Component {
     const dimGraphics = dim.getComponent(Graphics);
     if (dimGraphics) dimGraphics.fillColor = new Color(28, 16, 8, 170);
     dim.addComponent(BlockInputEvents);
-    this.modalCard = this.panel(this.modal, { x: 60, y: 390, w: 600, h: 460 }, THEME.panel, 28, THEME.ink, 6);
-    this.modalTitle = this.labelOn(this.modalCard, '', 60, color(THEME.ink), { x: 24, y: 36, w: 552, h: 100 });
+    this.modalCard = this.panel(this.modal, { x: 40, y: 250, w: 640, h: 760 }, THEME.panel, 28, THEME.ink, 6);
+    this.modalTitle = this.labelOn(this.modalCard, '', 52, color(THEME.ink), { x: 24, y: 28, w: 592, h: 88 });
     this.modalTitle.isBold = true;
-    this.modalBody = this.labelOn(this.modalCard, '', 28, color(THEME.inkSoft), { x: 36, y: 140, w: 528, h: 80 });
+    this.modalTiles = this.make('StuckTiles', this.modalCard);
+    this.place(this.modalTiles, { x: 24, y: 128, w: 592, h: 168 });
+    this.modalTiles.active = false;
+    this.modalBody = this.labelOn(this.modalCard, '', 28, color(THEME.inkSoft), { x: 36, y: 140, w: 568, h: 80 });
     this.modalButtons = this.make('Actions', this.modalCard);
-    this.place(this.modalButtons, { x: 36, y: 230, w: 528, h: 200 });
+    this.place(this.modalButtons, { x: 36, y: 320, w: 568, h: 220 });
   }
 
   private showHome(): void {
@@ -150,7 +154,7 @@ export class GameRoot extends Component {
     const session = this.session;
     if (!session) return;
     this.levelLabel.string = `${COPY.levelLabel(session.level.id)}  ${session.level.title}`;
-    this.remainLabel.string = COPY.remain(session.boardLeft());
+    this.remainLabel.string = COPY.remain(session.pairsLeft());
     this.tileRoot.removeAllChildren();
     this.tileNodes.clear();
     const layout = computeLayout(this.width, this.height);
@@ -256,12 +260,15 @@ export class GameRoot extends Component {
     const session = this.session;
     if (!session || this.busy) return;
     if (id === 'undo') {
-      if (this.modal.active) return;
+      if (this.modal.active || !session.canUndo()) {
+        if (!this.modal.active) this.toast(COPY.undoEmpty);
+        return;
+      }
       this.unschedule(this.fireStuckFail);
       this.toastGen += 1;
       this.toastNode.active = false;
-      if (!session.undo()) this.toast(COPY.undoEmpty);
-      else this.refresh();
+      session.undo();
+      this.refresh();
       return;
     }
     if (this.modal.active || session.status !== 'play') return;
@@ -287,7 +294,11 @@ export class GameRoot extends Component {
     if (fade) tween(opacity).to(MOTION.dialogFadeMs / 1000, { opacity: 255 }).start();
     this.modalButtons.removeAllChildren();
     this.modalBody.node.active = false;
+    this.modalTiles.active = false;
+    this.modalTiles.removeAllChildren();
     if (kind === 'lose') {
+      this.session?.lockEnd();
+      this.showStuckTiles();
       this.modalTitle.string = COPY.loseTitle;
       this.modalTitle.color = color(THEME.danger);
       this.modalAction(COPY.restart, 0, THEME.danger, THEME.dangerText, () => {
@@ -324,6 +335,23 @@ export class GameRoot extends Component {
       this.modal.active = false;
     });
     this.modalAction(COPY.goSelect, 1, THEME.cream, THEME.ink, () => this.showHome());
+  }
+
+  private showStuckTiles(): void {
+    const session = this.session;
+    if (!session) return;
+    const pool = session.getPool();
+    this.modalTiles.active = pool.length > 0;
+    const tileW = 118;
+    const tileH = 152;
+    const gap = 12;
+    const total = pool.length * tileW + Math.max(0, pool.length - 1) * gap;
+    const x0 = (592 - total) / 2;
+    pool.forEach((id, index) => {
+      const node = this.make('Stuck' + id, this.modalTiles);
+      this.place(node, { x: x0 + index * (tileW + gap), y: 8, w: tileW, h: tileH });
+      this.paintTile(node, session.typeOf(id), tileW, tileH, false);
+    });
   }
 
   private modalAction(text: string, index: number, bg: string, ink: string, onClick: () => void): void {

@@ -31,7 +31,7 @@ export const COPY = {
   how3: '两张一样的会自动消掉',
   level1Tip: '点最上面、没被挡住的牌',
   homeLead: '凑齐一对就会消掉，清空牌桌就过关',
-  remain: (n: number) => `剩余 ${n} 张`,
+  remain: (n: number) => `剩余 ${n} 对`,
   levelLabel: (n: number) => `第 ${n} 关`,
 } as const;
 

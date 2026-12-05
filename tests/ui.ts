@@ -92,6 +92,10 @@ async function main(): Promise<void> {
   await shot(page, 'level-select');
 
   await openLevel(page, 1);
+  const remain = (await page.locator('#remain-text').innerText()).trim();
+  if (!/^剩余 \d+ 对$/.test(remain)) fail('remain copy ' + remain);
+  if (remain !== '剩余 8 对') fail('level 1 should start at 8 pairs, got ' + remain);
+  await shot(page, 'remain-pairs');
   const slots = await page.locator('.slot').count();
   if (slots !== 4) fail('pool slots ' + slots);
   const covered = page.locator('.tile.covered').first();
@@ -116,6 +120,14 @@ async function main(): Promise<void> {
   const loseButtons = page.locator('#modal-actions button');
   if ((await loseButtons.count()) !== 1) fail('lose dialog should have one button');
   if ((await loseButtons.first().innerText()).trim() !== '重新开始') fail('restart label');
+  const stuckFaces = await page.locator('#modal-tiles .modal-tile').count();
+  if (stuckFaces !== 4) fail('fail dialog should show 4 stuck tiles, got ' + stuckFaces);
+  const locked = await page.evaluate(() => {
+    const game = (window as unknown as { __GAME__: { session: () => { canUndo: () => boolean } | null } }).__GAME__;
+    return game.session()?.canUndo() ?? true;
+  });
+  if (locked) fail('canUndo should be false after the end dialog');
+  await shot(page, 'fail-four-tiles');
   const bodyText = await page.locator('#play').innerText();
   if (bodyText.includes('复活') || bodyText.includes('免广告')) fail('revive copy leaked into the board');
   await shot(page, 'lose');
@@ -150,6 +162,57 @@ async function main(): Promise<void> {
   });
   if (afterMatch.pool !== 3) fail('full-tray match did not clear to 3, pool=' + afterMatch.pool);
 
+  await page.goto(`file:///workspace/preview/index.html?fast=1&level=${bounceLevel.id}`);
+  await page.waitForSelector('.tile');
+  const offLine = await page.evaluate(() => {
+    const game = (window as unknown as {
+      __GAME__: {
+        session: () => {
+          level: { solution: number[] };
+          isFree: (id: number) => boolean;
+          tap: (id: number) => { kind: string };
+          hint: () => number | null;
+          typeOf: (id: number) => string;
+          getPool: () => number[];
+        } | null;
+      };
+    }).__GAME__;
+    const current = game.session();
+    if (!current) return { ok: false, reason: 'no session' };
+    const first = current.level.solution[0];
+    const free: number[] = [];
+    for (let id = 0; id < current.level.solution.length; id++) if (current.isFree(id)) free.push(id);
+    let other = -1;
+    for (const id of free) {
+      if (id === first) continue;
+      const type = current.typeOf(id);
+      const copies = free.filter((otherId) => current.typeOf(otherId) === type).length;
+      if (copies >= 2) {
+        other = id;
+        break;
+      }
+    }
+    if (other < 0) return { ok: false, reason: 'no free pair off the canned first move' };
+    const tapped = current.tap(other);
+    if (tapped.kind === 'reject' || tapped.kind === 'bounce') return { ok: false, reason: 'off-line tap ' + tapped.kind };
+    const hinted = current.hint();
+    if (hinted === null) return { ok: false, reason: 'hint died off the line' };
+    const type = current.typeOf(hinted);
+    const poolMatch = current.getPool().some((id) => current.typeOf(id) === type);
+    let freeCopies = 0;
+    for (let id = 0; id < current.level.solution.length; id++) if (current.isFree(id) && current.typeOf(id) === type) freeCopies++;
+    return { ok: poolMatch || freeCopies >= 2, hinted, type, poolMatch, freeCopies };
+  });
+  if (!offLine.ok) fail('off-line hint ' + JSON.stringify(offLine));
+  await page.evaluate(() => {
+    const root = document.querySelector('#pieces');
+    if (!root) return;
+    root.querySelectorAll('.tile').forEach((node) => node.classList.remove('hint'));
+  });
+  await page.click('[data-action="hint"]');
+  await page.waitForSelector('.tile.hint');
+  await shot(page, 'hint-off-line');
+
   await page.goto(`file:///workspace/preview/index.html?fast=1&debug=1&buffer=600&level=${losingLevel.id}`);
   await page.waitForSelector('.tile');
   const prefix = loss.slice(0, -1);
@@ -161,6 +224,12 @@ async function main(): Promise<void> {
   const hintDuringBuffer = (await page.locator('#tray-hint').innerText()).trim();
   if (hintDuringBuffer !== '没有可以消除的了') fail('stuck hint ' + hintDuringBuffer);
   if ((await page.locator('#modal').getAttribute('hidden')) === null) fail('dialog appeared before the buffer');
+  const canUndoNow = await page.evaluate(() => {
+    const game = (window as unknown as { __GAME__: { session: () => { canUndo: () => boolean } | null } }).__GAME__;
+    return game.session()?.canUndo() ?? false;
+  });
+  if (!canUndoNow) fail('canUndo should be true during the stuck buffer');
+  await shot(page, 'stuck-buffer-undo');
   await page.click('[data-action="undo"]');
   await page.waitForFunction(() => {
     const game = (window as unknown as { __GAME__: { status: () => string } }).__GAME__;
