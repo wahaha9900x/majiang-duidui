@@ -252,7 +252,13 @@ function renderBoard(animate: boolean): void {
       tileButtons.delete(id);
     }
   }
+  paintSlotMarks(poolIds.length);
   bump();
+}
+
+/** Hide 「空」 on the left-hand slots that currently hold a settled tile. */
+function paintSlotMarks(occupied: number): void {
+  slots.forEach((slot, index) => slot.classList.toggle('held', index < occupied));
 }
 
 function ensureTile(id: number): HTMLButtonElement {
@@ -340,6 +346,7 @@ async function landInTray(id: number, poolBefore: number[]): Promise<void> {
     if (!button) continue;
     placeTile(button, rects[i], true);
   }
+  paintSlotMarks(index + 1);
   const incoming = tileButtons.get(id);
   if (!incoming) {
     await wait(paced(MOTION.flyMs));

@@ -4797,7 +4797,11 @@
         tileButtons.delete(id);
       }
     }
+    paintSlotMarks(poolIds.length);
     bump();
+  }
+  function paintSlotMarks(occupied) {
+    slots.forEach((slot, index) => slot.classList.toggle("held", index < occupied));
   }
   function ensureTile(id) {
     const existing = tileButtons.get(id);
@@ -4877,6 +4881,7 @@
       if (!button) continue;
       placeTile(button, rects[i], true);
     }
+    paintSlotMarks(index + 1);
     const incoming = tileButtons.get(id);
     if (!incoming) {
       await wait(paced(MOTION.flyMs));

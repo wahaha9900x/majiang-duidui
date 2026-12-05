@@ -114,6 +114,19 @@ async function main(): Promise<void> {
     await shot(page, 'phase2-win');
   });
 
+  await clip('shatter-slots', async (page) => {
+    await page.goto(`file:///workspace/preview/index.html?debug=1&level=${pair.level}`);
+    await page.waitForSelector('.tile');
+    await jump(page, pair.prefix);
+    await page.locator(`.tile[data-id="${pair.tap}"]`).click();
+    await page.waitForSelector('.tile.shattering');
+    await page.waitForTimeout(80);
+    await shot(page, 'shatter-slots-hidden');
+    await page.waitForFunction(() => !document.querySelector('.tile.shattering') && !document.querySelector('.frag'));
+    await page.waitForTimeout(MOTION.shiftMs + 80);
+    await shot(page, 'empty-slot-after');
+  });
+
   await clip('phase2-fail', async (page) => {
     await page.goto(`file:///workspace/preview/index.html?debug=1&level=${rich.id}`);
     await page.waitForSelector('.tile');

@@ -164,6 +164,11 @@ button { font-family: inherit; }
   justify-content: center;
 }
 
+/* The placeholder sits behind the tile. Hide it while a tile occupies the slot or is still shattering. */
+.slot.held {
+  color: transparent;
+}
+
 #table {
   background: #ead7b4;
   border-radius: 24px;

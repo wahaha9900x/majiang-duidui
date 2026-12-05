@@ -40,6 +40,7 @@ export class GameRoot extends Component {
   private play!: Node;
   private modal!: Node;
   private slotNodes: Node[] = [];
+  private slotLabels: Label[] = [];
   private tileNodes = new Map<number, Node>();
   private levelLabel!: Label;
   private remainLabel!: Label;
@@ -97,7 +98,7 @@ export class GameRoot extends Component {
     this.panel(this.play, layout.pool, THEME.panel, 22, THEME.line, 4);
     for (const slot of layout.slots) {
       const node = this.panel(this.play, slot, THEME.cream, 14, THEME.slotLine, 3);
-      this.labelOn(node, '空', 36, color(THEME.slotLine), { x: 0, y: 0, w: slot.w, h: slot.h });
+      this.slotLabels.push(this.labelOn(node, '空', 36, color(THEME.slotLine), { x: 0, y: 0, w: slot.w, h: slot.h }));
       this.slotNodes.push(node);
     }
     this.tileRoot = this.make('Tiles', this.play);
@@ -162,6 +163,7 @@ export class GameRoot extends Component {
     const placed = layoutTiles(session.tiles, layout.table);
     const byId = new Map(placed.placed.map((item) => [item.id, item]));
     const pool = session.getPool();
+    this.paintSlotMarks(pool.length);
     const draw: Array<{ id: number; rect: PxRect; layer: number }> = [];
     for (const tile of session.tiles) {
       if (session.isGone(tile.id)) continue;
@@ -200,6 +202,7 @@ export class GameRoot extends Component {
     this.busy = true;
     const rects = landingSlots(computeLayout(this.width, this.height));
     const index = landingIndex(poolBefore.length);
+    this.paintSlotMarks(index + 1);
     const moves: Promise<void>[] = [];
     for (let i = 0; i < poolBefore.length; i++) {
       const node = this.tileNodes.get(poolBefore[i]);
@@ -393,6 +396,13 @@ export class GameRoot extends Component {
         .to(ms / 1000, { position: new Vec3(x, y, 0), scale: new Vec3(sx, sy, 1) })
         .call(() => resolve())
         .start();
+    });
+  }
+
+  /** Hide 「空」 on slots that still have a tile, including ones mid-shatter. */
+  private paintSlotMarks(occupied: number): void {
+    this.slotLabels.forEach((label, index) => {
+      label.node.active = index >= occupied;
     });
   }
 

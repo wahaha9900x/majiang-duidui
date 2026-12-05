@@ -1,7 +1,7 @@
 import { mkdirSync } from 'fs';
 import { chromium, type Page } from 'playwright';
 import { LEVELS } from '../assets/scripts/data/levels';
-import { makeSim } from '../assets/scripts/core/sim';
+import { applyTap, makeSim } from '../assets/scripts/core/sim';
 import { findFourthSlotMatch, findLosingLine } from '../assets/scripts/core/solver';
 import { COPY } from '../assets/scripts/core/types';
 
@@ -49,6 +49,32 @@ async function hintToWin(page: Page, cap: number): Promise<void> {
   }
   const status = await page.evaluate(() => (window as unknown as { __GAME__: { status: () => string } }).__GAME__.status());
   if (status !== 'win') fail('hint chain did not win');
+}
+
+async function slotMarks(page: Page): Promise<Array<{ held: boolean; text: string; hidden: boolean }>> {
+  return page.evaluate(() =>
+    [...document.querySelectorAll('.slot')].map((slot) => {
+      const color = getComputedStyle(slot).color;
+      const held = slot.classList.contains('held');
+      return {
+        held,
+        text: (slot.textContent || '').trim(),
+        hidden: held && (color === 'transparent' || color === 'rgba(0, 0, 0, 0)'),
+      };
+    }),
+  );
+}
+
+function firstClear(level: (typeof LEVELS)[number]): { prefix: number[]; tap: number; remain: number } {
+  const sim = makeSim(level.tiles, level.types.slice());
+  const prefix: number[] = [];
+  for (const id of level.solution) {
+    const before = sim.pool.length;
+    const outcome = applyTap(sim, id);
+    if (outcome.clearedIds) return { prefix, tap: id, remain: before - 1 };
+    prefix.push(id);
+  }
+  throw new Error('level has no pair clear');
 }
 
 async function main(): Promise<void> {
@@ -101,6 +127,8 @@ async function main(): Promise<void> {
   await shot(page, 'remain-pairs');
   const slots = await page.locator('.slot').count();
   if (slots !== 4) fail('pool slots ' + slots);
+  const freshMarks = await slotMarks(page);
+  if (freshMarks.some((slot) => slot.held || slot.text !== '空' || slot.hidden)) fail('fresh tray should show 空 ' + JSON.stringify(freshMarks));
   const covered = page.locator('.tile.covered').first();
   if ((await covered.count()) > 0 && !(await covered.isDisabled())) fail('covered tile is tappable');
   if ((await page.locator('.tile.free:not([disabled])').count()) < 1) fail('level 1 has no tappable tile');
@@ -169,6 +197,35 @@ async function main(): Promise<void> {
   if (afterMatch.status !== 'play' || afterMatch.pool !== 2 || afterMatch.modal || afterMatch.slots !== 4) {
     fail('fourth-slot match did not continue ' + JSON.stringify(afterMatch));
   }
+  const settled = await slotMarks(page);
+  if (!settled[0].held || !settled[1].held || settled[0].hidden !== true || settled[1].hidden !== true) {
+    fail('occupied slots still show 空 ' + JSON.stringify(settled));
+  }
+  if (settled[2].held || settled[3].held || settled[2].text !== '空' || settled[3].text !== '空' || settled[2].hidden || settled[3].hidden) {
+    fail('empty slots lost 空 ' + JSON.stringify(settled));
+  }
+
+  const clear = firstClear(matchLevel);
+  await page.goto(`file:///workspace/preview/index.html?debug=1&level=${matchLevel.id}`);
+  await page.waitForSelector('.tile');
+  await page.evaluate((ids) => {
+    (window as unknown as { __GAME__: { debugPlay: (line: number[]) => void } }).__GAME__.debugPlay(ids);
+  }, clear.prefix);
+  await page.locator(`.tile[data-id="${clear.tap}"]`).click();
+  await page.waitForSelector('.tile.shattering');
+  const breaking = await slotMarks(page);
+  const shattering = await page.locator('.tile.shattering').count();
+  if (shattering < 2) fail('expected a pair to be shattering, got ' + shattering);
+  if (breaking.filter((slot) => slot.held).length < shattering) fail('a shattering slot is not held ' + JSON.stringify(breaking));
+  if (breaking.some((slot) => slot.held && !slot.hidden)) fail('空 shows through a shattering slot ' + JSON.stringify(breaking));
+  await shot(page, 'shatter-slots-hidden');
+  await page.waitForFunction(() => !document.querySelector('.tile.shattering') && !document.querySelector('.frag'));
+  const vacated = await slotMarks(page);
+  const emptyAfter = vacated.filter((slot) => !slot.held);
+  if (emptyAfter.length < 1) fail('no empty slot after the clear');
+  if (emptyAfter.some((slot) => slot.text !== '空' || slot.hidden)) fail('empty slot should show 空 ' + JSON.stringify(vacated));
+  if (vacated.filter((slot) => slot.held).length !== clear.remain) fail('occupied count after clear ' + JSON.stringify(vacated));
+  await shot(page, 'empty-slot-after');
 
   await page.goto(`file:///workspace/preview/index.html?fast=1&level=${matchLevel.id}`);
   await page.waitForSelector('.tile');
@@ -237,7 +294,7 @@ async function main(): Promise<void> {
   await page.waitForSelector('.tile.hint');
   await shot(page, 'hint-off-line');
 
-  await page.goto(`file:///workspace/preview/index.html?fast=1&debug=1&buffer=600&level=${losingLevel.id}`);
+  await page.goto(`file:///workspace/preview/index.html?fast=1&debug=1&buffer=2000&level=${losingLevel.id}`);
   await page.waitForSelector('.tile');
   const prefix = loss.slice(0, -1);
   const last = loss[loss.length - 1];
