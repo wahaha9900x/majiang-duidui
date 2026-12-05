@@ -9,6 +9,8 @@ import { auditSolution } from '../assets/scripts/core/sequence';
 import { MatchSession } from '../assets/scripts/core/session';
 import { applyTap, isPlayable, makeSim } from '../assets/scripts/core/sim';
 import { findFourthSlotMatch, findLosingLine, solve } from '../assets/scripts/core/solver';
+import { playCue, SOUND_CUES, SOUND_LICENSE } from '../assets/scripts/core/sound';
+import { MOTION } from '../assets/scripts/core/motion';
 import { COPY, SLOT_COUNT } from '../assets/scripts/core/types';
 import type { LevelData, TileGeom } from '../assets/scripts/core/types';
 import { LEVELS } from '../assets/scripts/data/levels';
@@ -393,6 +395,27 @@ function tapTargets(): void {
   }
 }
 
+function feelAndAudio(): void {
+  check(MOTION.pairHoldMs === 320, 'pair pause stays about 320ms');
+  check(MOTION.shatterMs === 400, 'shatter stays about 400ms');
+  check(MOTION.shiftMs > 0 && MOTION.winFlourishMs > 0, 'shift and win flourish have durations');
+  check(COPY.winTitle === '过关了', 'win title');
+  check(COPY.winLead === '这一关的牌都消完了', 'win lead');
+  check(!COPY.winLead.includes('%') && !COPY.winTitle.includes('%'), 'win copy has no percentile');
+  const cues = ['tap', 'land', 'clear', 'fail', 'win', 'button'];
+  for (const cue of cues) {
+    check(SOUND_CUES.includes(cue as (typeof SOUND_CUES)[number]), 'missing cue ' + cue);
+    playCue(cue as (typeof SOUND_CUES)[number]);
+  }
+  check(SOUND_LICENSE.license === 'CC0-1.0', 'sound license');
+  check(SOUND_LICENSE.source.includes('sound.ts'), 'sound source');
+  const root = readFileSync(resolve(process.cwd(), 'assets/scripts/view/GameRoot.ts'), 'utf8');
+  check(root.includes('DESIGN_W') && root.includes('DESIGN_H') && root.includes("from '../core/layout'"), 'design size is imported');
+  check(root.includes("paintTile(node, session.typeOf(id), tileW, tileH, 'free')"), 'fail tiles paint as free');
+  check(!root.includes('paintTile(node, session.typeOf(id), tileW, tileH, false)'), 'fail tiles are not passed a boolean');
+  check(root.includes('playCue('), 'Cocos view calls the shared cues');
+}
+
 function bannedCopy(): void {
   const files = [
     'assets/scripts/core/types.ts',
@@ -420,6 +443,7 @@ function main(): void {
   solverAgreesOnSmallBoards();
   pairsAndHintOffLine();
   tapTargets();
+  feelAndAudio();
   bannedCopy();
   console.log(`ok ${checks} checks, ${LEVELS.length} levels`);
 }

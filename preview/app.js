@@ -3658,6 +3658,10 @@
     flyMs: 200,
     pairHoldMs: 320,
     shatterMs: 400,
+    /** Remaining tray tiles slide left after a pair leaves. */
+    shiftMs: 220,
+    /** Soft flourish on an empty board before the win card finishes fading in. */
+    winFlourishMs: 480,
     stuckBufferMs: 1500,
     dialogFadeMs: 320,
     fragmentCount: 16,
@@ -3747,6 +3751,90 @@
     }
     placed.sort((a, b) => a.layer - b.layer || a.rect.y - b.rect.y || a.rect.x - b.rect.x);
     return { placed, tileW, tileH };
+  }
+
+  // assets/scripts/core/sound.ts
+  var MASTER = 0.2;
+  var shared;
+  function context() {
+    if (shared !== void 0) return shared;
+    const host = globalThis;
+    try {
+      const Maker = host.AudioContext || host.webkitAudioContext;
+      if (Maker) shared = new Maker();
+      else if (host.wx && host.wx.createWebAudioContext) shared = host.wx.createWebAudioContext();
+      else shared = null;
+    } catch (_err) {
+      shared = null;
+    }
+    return shared;
+  }
+  function tone(ctx, freq, start, duration, gain, type = "sine") {
+    const osc = ctx.createOscillator();
+    const amp = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, start);
+    amp.gain.setValueAtTime(Math.max(1e-4, gain), start);
+    amp.gain.exponentialRampToValueAtTime(1e-4, start + duration);
+    osc.connect(amp);
+    amp.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + duration + 0.02);
+  }
+  function noise(ctx, start, duration, gain) {
+    const length = Math.max(1, Math.floor(ctx.sampleRate * duration));
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      const fade = 1 - i / length;
+      data[i] = (Math.random() * 2 - 1) * fade * fade;
+    }
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    const amp = ctx.createGain();
+    amp.gain.setValueAtTime(gain, start);
+    amp.gain.exponentialRampToValueAtTime(1e-4, start + duration);
+    source.connect(amp);
+    amp.connect(ctx.destination);
+    source.start(start);
+  }
+  function play(cue, ctx) {
+    const now = ctx.currentTime;
+    const g = MASTER;
+    if (cue === "tap") tone(ctx, 740, now, 0.04, g * 0.7);
+    else if (cue === "land") {
+      tone(ctx, 180, now, 0.09, g * 0.85, "triangle");
+      noise(ctx, now, 0.05, g * 0.18);
+    } else if (cue === "clear") {
+      noise(ctx, now, 0.08, g * 0.28);
+      tone(ctx, 523, now, 0.22, g * 0.55);
+      tone(ctx, 784, now + 0.04, 0.28, g * 0.4);
+    } else if (cue === "fail") {
+      const osc = ctx.createOscillator();
+      const amp = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(196, now);
+      osc.frequency.exponentialRampToValueAtTime(130, now + 0.36);
+      amp.gain.setValueAtTime(g * 0.7, now);
+      amp.gain.exponentialRampToValueAtTime(1e-4, now + 0.36);
+      osc.connect(amp);
+      amp.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.4);
+    } else if (cue === "win") {
+      tone(ctx, 523, now, 0.22, g * 0.55);
+      tone(ctx, 659, now + 0.16, 0.22, g * 0.5);
+      tone(ctx, 784, now + 0.32, 0.3, g * 0.45);
+    } else tone(ctx, 620, now, 0.03, g * 0.45);
+  }
+  function playCue(cue) {
+    const ctx = context();
+    if (!ctx) return;
+    try {
+      if (ctx.state === "suspended" && ctx.resume) void ctx.resume();
+      play(cue, ctx);
+    } catch (_err) {
+    }
   }
 
   // assets/scripts/core/geom.ts
@@ -3864,6 +3952,7 @@
     hint: "\u63D0\u793A",
     shuffle: "\u6D17\u724C",
     winTitle: "\u8FC7\u5173\u4E86",
+    winLead: "\u8FD9\u4E00\u5173\u7684\u724C\u90FD\u6D88\u5B8C\u4E86",
     next: "\u4E0B\u4E00\u5173",
     backToLevels: "\u8FD4\u56DE\u9009\u5173",
     replayLevel: "\u518D\u73A9\u4E00\u6B21",
@@ -4490,6 +4579,7 @@
   var stage = document.getElementById("stage");
   stage.style.setProperty("--move", FAST ? "0ms" : `${MOTION.flyMs}ms`);
   stage.style.setProperty("--shatter", FAST ? "0ms" : `${MOTION.shatterMs}ms`);
+  stage.style.setProperty("--win", FAST ? "0ms" : `${MOTION.winFlourishMs}ms`);
   var session = null;
   var rev = 0;
   var busy = false;
@@ -4498,7 +4588,7 @@
   var failTimer = 0;
   var tileButtons = /* @__PURE__ */ new Map();
   var home = el("div", "home");
-  var play = el("div", "play");
+  var play2 = el("div", "play");
   var topbar = el("div", "topbar");
   var title = el("div", "title");
   var levelText = el("div", "level-text");
@@ -4524,9 +4614,9 @@
   toast.hidden = true;
   trayHint.hidden = true;
   modal.hidden = true;
-  play.hidden = true;
-  stage.append(home, play);
-  play.append(topbar, pool, table, title, levelText, remainText, selectBtn, pieces, trayHint, toast, modal);
+  play2.hidden = true;
+  stage.append(home, play2);
+  play2.append(topbar, pool, table, title, levelText, remainText, selectBtn, pieces, trayHint, toast, modal);
   modal.append(modalCard);
   modalCard.append(modalTitle, modalTiles, modalBody, modalActions);
   modalTiles.hidden = true;
@@ -4592,7 +4682,7 @@
       slot.className = "slot";
       slot.textContent = "\u7A7A";
       slot.dataset.slot = String(i);
-      play.append(slot);
+      play2.append(slot);
       slots.push(slot);
     }
     for (const spec of layout.buttons) {
@@ -4601,21 +4691,25 @@
       button.className = "bar-btn";
       button.textContent = spec.label;
       button.dataset.action = spec.id;
-      play.append(button);
+      play2.append(button);
       barButtons.push(button);
       button.addEventListener("click", () => {
+        playCue("button");
         if (spec.id === "undo") onUndo();
         if (spec.id === "hint") onHint();
         if (spec.id === "shuffle") onShuffle();
       });
     }
-    selectBtn.addEventListener("click", () => openModal("leave"));
+    selectBtn.addEventListener("click", () => {
+      playCue("button");
+      openModal("leave");
+    });
     applyChrome();
   }
   function renderHome() {
     cancelFail();
     home.hidden = false;
-    play.hidden = true;
+    play2.hidden = true;
     modal.hidden = true;
     home.innerHTML = "";
     const heading = document.createElement("h1");
@@ -4636,7 +4730,10 @@
       const button = document.createElement("button");
       button.type = "button";
       button.innerHTML = `<span class="lv">\u7B2C ${level.id} \u5173</span><span class="sub">${level.title}</span><span class="sub">${level.blurb}</span>`;
-      button.addEventListener("click", () => startLevel(level.id));
+      button.addEventListener("click", () => {
+        playCue("button");
+        startLevel(level.id);
+      });
       grid.append(button);
     }
     home.append(heading, lead, rules, grid);
@@ -4648,7 +4745,7 @@
     tileButtons.forEach((button) => button.remove());
     tileButtons.clear();
     home.hidden = true;
-    play.hidden = false;
+    play2.hidden = false;
     modal.hidden = true;
     busy = false;
     renderBoard(false);
@@ -4671,7 +4768,11 @@
       const button = ensureTile(tile.id);
       const inPool = poolIds.indexOf(tile.id);
       const rect = inPool >= 0 ? layout.slots[inPool] : byId.get(tile.id).rect;
-      button.classList.toggle("no-anim", !animate);
+      button.classList.remove("landed");
+      if (animate) {
+        button.classList.remove("no-anim");
+        void button.offsetWidth;
+      } else button.classList.add("no-anim");
       button.classList.toggle("in-pool", inPool >= 0);
       button.classList.toggle("free", session.isFree(tile.id));
       button.classList.toggle("covered", session.isCoveredTile(tile.id));
@@ -4746,15 +4847,25 @@
     const outcome = session.tap(id);
     if (outcome.kind === "reject") return;
     busy = true;
+    playCue("tap");
     await landInTray(id, poolBefore);
+    playCue("land");
     if (outcome.clearedIds) {
       await wait(paced(MOTION.pairHoldMs));
+      playCue("clear");
       shatterTiles(outcome.clearedIds);
       await wait(paced(MOTION.shatterMs));
-    }
-    renderBoard(false);
-    if (outcome.kind === "win") openModal("win");
-    else if (outcome.kind === "lose") armStuckFail();
+      stage.style.setProperty("--move", FAST ? "0ms" : `${MOTION.shiftMs}ms`);
+      renderBoard(true);
+      await wait(paced(MOTION.shiftMs));
+      stage.style.setProperty("--move", FAST ? "0ms" : `${MOTION.flyMs}ms`);
+    } else renderBoard(false);
+    if (outcome.kind === "win") {
+      playCue("win");
+      spawnWinFlourish();
+      await wait(paced(MOTION.winFlourishMs * 0.4));
+      openModal("win");
+    } else if (outcome.kind === "lose") armStuckFail();
     busy = false;
     bump();
   }
@@ -4772,9 +4883,11 @@
       return;
     }
     incoming.classList.add("fly");
+    incoming.classList.remove("locked", "covered");
     placeTile(incoming, rects[index], true);
     await wait(paced(MOTION.flyMs) + (FAST ? 0 : 30));
     incoming.classList.remove("fly");
+    incoming.classList.add("landed");
   }
   function shatterTiles(ids) {
     for (const id of ids) {
@@ -4820,6 +4933,30 @@
       flash.remove();
       pieces.querySelectorAll(".frag, .crack").forEach((node) => node.remove());
     }, paced(MOTION.shatterMs) + 50);
+  }
+  function spawnWinFlourish() {
+    const table2 = computeLayout().table;
+    const cx = table2.x + table2.w / 2;
+    const cy = table2.y + table2.h * 0.42;
+    for (let i = 0; i < 18; i++) {
+      const spark = document.createElement("i");
+      spark.className = "win-spark";
+      const size = 12 + i % 4 * 6;
+      spark.style.left = `${cx - size / 2}px`;
+      spark.style.top = `${cy - size / 2}px`;
+      spark.style.width = `${size}px`;
+      spark.style.height = `${Math.max(8, size * 0.62)}px`;
+      spark.style.background = MOTION.fragmentColors[i % MOTION.fragmentColors.length];
+      const angle = i / 18 * Math.PI * 2;
+      const dist = 90 + i % 5 * 34;
+      spark.style.setProperty("--dx", `${Math.cos(angle) * dist}px`);
+      spark.style.setProperty("--dy", `${Math.sin(angle) * dist - 36}px`);
+      spark.style.setProperty("--rot", `${i * 24 - 40}deg`);
+      pieces.append(spark);
+    }
+    window.setTimeout(() => {
+      pieces.querySelectorAll(".win-spark").forEach((node) => node.remove());
+    }, paced(MOTION.winFlourishMs) + 40);
   }
   function armStuckFail() {
     const token = ++failToken;
@@ -4872,6 +5009,7 @@
   function openModal(kind) {
     var _a;
     if (!session && kind !== "leave") return;
+    toast.hidden = true;
     modal.hidden = false;
     modal.classList.remove("shown");
     if (FAST || kind === "leave") modal.classList.add("shown");
@@ -4883,6 +5021,7 @@
     modalTiles.innerHTML = "";
     modalTitle.className = "";
     if (kind === "lose") {
+      playCue("fail");
       session == null ? void 0 : session.lockEnd();
       modalTitle.textContent = COPY.loseTitle;
       modalTitle.style.color = "#9d2c1e";
@@ -4906,6 +5045,8 @@
     } else if (kind === "win") {
       modalTitle.textContent = COPY.winTitle;
       modalTitle.style.color = "#1e6b38";
+      modalBody.hidden = false;
+      modalBody.textContent = COPY.winLead;
       const level = session.level;
       const hasNext = LEVELS.some((item) => item.id === level.id + 1);
       addModalButton(hasNext ? COPY.next : COPY.backToLevels, "ok", () => {
@@ -4939,7 +5080,10 @@
     button.type = "button";
     button.className = kind;
     button.textContent = label;
-    button.addEventListener("click", onClick);
+    button.addEventListener("click", () => {
+      playCue("button");
+      onClick();
+    });
     modalActions.append(button);
   }
   function fit() {

@@ -109,10 +109,14 @@ CocosCreator --project . --build "configPath=build-configs/wechatgame.json"
 
 牌面定义在 `assets/scripts/core/tileset.ts`。每种牌有 id（如 `wan1`、`zhong`）。网页在 `preview/main.ts` 里按这个数据画，Cocos 在 `assets/scripts/view/GameRoot.ts` 里画。以后换成图片时，保持 id 不变即可。界面文案在 `assets/scripts/core/types.ts` 的 `COPY`。
 
+## 音效
+
+点牌、落子、对子碎掉、失败、过关、按钮，各有一声。声音是 `assets/scripts/core/sound.ts` 里当场用振荡器合成的，没有采样，也没有从别的游戏里取。授权是 CC0 1.0。音量大约是主增益 0.2。这一阶段没有设置页，声音默认开着。
+
 ## 已知问题
 
 - 本仓库在 Linux 上写完，没有在 Cocos Creator 编辑器里实际按下预览。场景是按 3.8.8 的序列化格式手写的。若打开后脚本掉了，把 `assets/scripts/view/GameRoot.ts` 再拖到 Canvas 上即可，规则代码不依赖编辑器资源。
 - 编辑器里的文字用系统字体「微软雅黑」。没有这款字体时，中文可能回退成默认字体。
 - 提示搜索有步数上限。极少数残局会提示「这一步比较难，请先撤销，或洗牌后再要提示」。洗牌本身会保持可解。
-- 没有音效、没有存档。选关会丢掉当前这一关的进度。
+- 没有存档。选关会丢掉当前这一关的进度。
 - 网页预览和编辑器预览用同一套规则，落子都是飞进格子、停一下、再碎掉。

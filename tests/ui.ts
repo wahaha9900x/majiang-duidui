@@ -109,6 +109,10 @@ async function main(): Promise<void> {
   for (const id of LEVELS[0].solution) await clickTile(page, id);
   const winTitle = (await page.locator('#modal-title').innerText()).trim();
   if (winTitle !== COPY.winTitle) fail('win title ' + winTitle);
+  const winLead = (await page.locator('#modal-body').innerText()).trim();
+  if (winLead !== COPY.winLead) fail('win lead ' + winLead);
+  const winText = await page.locator('#modal').innerText();
+  if (/IQ|%|百分|击败/.test(winText)) fail('win dialog has score chrome ' + winText);
   await shot(page, 'win');
   await page.locator('#modal-actions button.ok').click();
   await page.waitForFunction(() => document.querySelector('#level-text')?.textContent?.includes('第 2 关'));

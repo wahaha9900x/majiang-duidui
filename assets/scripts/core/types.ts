@@ -12,6 +12,7 @@ export const COPY = {
   hint: '提示',
   shuffle: '洗牌',
   winTitle: '过关了',
+  winLead: '这一关的牌都消完了',
   next: '下一关',
   backToLevels: '返回选关',
   replayLevel: '再玩一次',

@@ -1,6 +1,7 @@
 import { levelById, LEVELS } from '../assets/scripts/data/levels';
 import { computeLayout, landingIndex, landingSlots, layoutTiles, type PxRect } from '../assets/scripts/core/layout';
 import { MOTION } from '../assets/scripts/core/motion';
+import { playCue } from '../assets/scripts/core/sound';
 import { MatchSession } from '../assets/scripts/core/session';
 import { bambooBars, faceById } from '../assets/scripts/core/tileset';
 import { COPY, type TapOutcome } from '../assets/scripts/core/types';
@@ -15,6 +16,7 @@ const BUFFER_MS = params.has('buffer') ? Number(params.get('buffer')) : paced(MO
 const stage = document.getElementById('stage') as HTMLDivElement;
 stage.style.setProperty('--move', FAST ? '0ms' : `${MOTION.flyMs}ms`);
 stage.style.setProperty('--shatter', FAST ? '0ms' : `${MOTION.shatterMs}ms`);
+stage.style.setProperty('--win', FAST ? '0ms' : `${MOTION.winFlourishMs}ms`);
 
 let session: MatchSession | null = null;
 let rev = 0;
@@ -145,12 +147,16 @@ function buildChrome(): void {
     play.append(button);
     barButtons.push(button);
     button.addEventListener('click', () => {
+      playCue('button');
       if (spec.id === 'undo') onUndo();
       if (spec.id === 'hint') onHint();
       if (spec.id === 'shuffle') onShuffle();
     });
   }
-  selectBtn.addEventListener('click', () => openModal('leave'));
+  selectBtn.addEventListener('click', () => {
+    playCue('button');
+    openModal('leave');
+  });
   applyChrome();
 }
 
@@ -178,7 +184,10 @@ function renderHome(): void {
     const button = document.createElement('button');
     button.type = 'button';
     button.innerHTML = `<span class="lv">第 ${level.id} 关</span><span class="sub">${level.title}</span><span class="sub">${level.blurb}</span>`;
-    button.addEventListener('click', () => startLevel(level.id));
+    button.addEventListener('click', () => {
+      playCue('button');
+      startLevel(level.id);
+    });
     grid.append(button);
   }
   home.append(heading, lead, rules, grid);
@@ -214,7 +223,11 @@ function renderBoard(animate: boolean): void {
     const button = ensureTile(tile.id);
     const inPool = poolIds.indexOf(tile.id);
     const rect = inPool >= 0 ? layout.slots[inPool] : byId.get(tile.id)!.rect;
-    button.classList.toggle('no-anim', !animate);
+    button.classList.remove('landed');
+    if (animate) {
+      button.classList.remove('no-anim');
+      void button.offsetWidth;
+    } else button.classList.add('no-anim');
     button.classList.toggle('in-pool', inPool >= 0);
     button.classList.toggle('free', session.isFree(tile.id));
     button.classList.toggle('covered', session.isCoveredTile(tile.id));
@@ -296,15 +309,25 @@ async function onTile(id: number): Promise<void> {
   const outcome = session.tap(id);
   if (outcome.kind === 'reject') return;
   busy = true;
+  playCue('tap');
   await landInTray(id, poolBefore);
+  playCue('land');
   if (outcome.clearedIds) {
     await wait(paced(MOTION.pairHoldMs));
+    playCue('clear');
     shatterTiles(outcome.clearedIds);
     await wait(paced(MOTION.shatterMs));
-  }
-  renderBoard(false);
-  if (outcome.kind === 'win') openModal('win');
-  else if (outcome.kind === 'lose') armStuckFail();
+    stage.style.setProperty('--move', FAST ? '0ms' : `${MOTION.shiftMs}ms`);
+    renderBoard(true);
+    await wait(paced(MOTION.shiftMs));
+    stage.style.setProperty('--move', FAST ? '0ms' : `${MOTION.flyMs}ms`);
+  } else renderBoard(false);
+  if (outcome.kind === 'win') {
+    playCue('win');
+    spawnWinFlourish();
+    await wait(paced(MOTION.winFlourishMs * 0.4));
+    openModal('win');
+  } else if (outcome.kind === 'lose') armStuckFail();
   busy = false;
   bump();
 }
@@ -323,9 +346,11 @@ async function landInTray(id: number, poolBefore: number[]): Promise<void> {
     return;
   }
   incoming.classList.add('fly');
+  incoming.classList.remove('locked', 'covered');
   placeTile(incoming, rects[index], true);
   await wait(paced(MOTION.flyMs) + (FAST ? 0 : 30));
   incoming.classList.remove('fly');
+  incoming.classList.add('landed');
 }
 
 function shatterTiles(ids: number[]): void {
@@ -373,6 +398,31 @@ function spawnShatter(rect: PxRect): void {
     flash.remove();
     pieces.querySelectorAll('.frag, .crack').forEach((node) => node.remove());
   }, paced(MOTION.shatterMs) + 50);
+}
+
+function spawnWinFlourish(): void {
+  const table = computeLayout().table;
+  const cx = table.x + table.w / 2;
+  const cy = table.y + table.h * 0.42;
+  for (let i = 0; i < 18; i++) {
+    const spark = document.createElement('i');
+    spark.className = 'win-spark';
+    const size = 12 + (i % 4) * 6;
+    spark.style.left = `${cx - size / 2}px`;
+    spark.style.top = `${cy - size / 2}px`;
+    spark.style.width = `${size}px`;
+    spark.style.height = `${Math.max(8, size * 0.62)}px`;
+    spark.style.background = MOTION.fragmentColors[i % MOTION.fragmentColors.length];
+    const angle = (i / 18) * Math.PI * 2;
+    const dist = 90 + (i % 5) * 34;
+    spark.style.setProperty('--dx', `${Math.cos(angle) * dist}px`);
+    spark.style.setProperty('--dy', `${Math.sin(angle) * dist - 36}px`);
+    spark.style.setProperty('--rot', `${i * 24 - 40}deg`);
+    pieces.append(spark);
+  }
+  window.setTimeout(() => {
+    pieces.querySelectorAll('.win-spark').forEach((node) => node.remove());
+  }, paced(MOTION.winFlourishMs) + 40);
 }
 
 function armStuckFail(): void {
@@ -429,6 +479,7 @@ function onShuffle(): void {
 
 function openModal(kind: 'lose' | 'win' | 'leave'): void {
   if (!session && kind !== 'leave') return;
+  toast.hidden = true;
   modal.hidden = false;
   modal.classList.remove('shown');
   if (FAST || kind === 'leave') modal.classList.add('shown');
@@ -440,6 +491,7 @@ function openModal(kind: 'lose' | 'win' | 'leave'): void {
   modalTiles.innerHTML = '';
   modalTitle.className = '';
   if (kind === 'lose') {
+    playCue('fail');
     session?.lockEnd();
     modalTitle.textContent = COPY.loseTitle;
     modalTitle.style.color = '#9d2c1e';
@@ -463,6 +515,8 @@ function openModal(kind: 'lose' | 'win' | 'leave'): void {
   } else if (kind === 'win') {
     modalTitle.textContent = COPY.winTitle;
     modalTitle.style.color = '#1e6b38';
+    modalBody.hidden = false;
+    modalBody.textContent = COPY.winLead;
     const level = session!.level;
     const hasNext = LEVELS.some((item) => item.id === level.id + 1);
     addModalButton(hasNext ? COPY.next : COPY.backToLevels, 'ok', () => {
@@ -497,7 +551,10 @@ function addModalButton(label: string, kind: 'danger' | 'ok' | 'ghost', onClick:
   button.type = 'button';
   button.className = kind;
   button.textContent = label;
-  button.addEventListener('click', onClick);
+  button.addEventListener('click', () => {
+    playCue('button');
+    onClick();
+  });
   modalActions.append(button);
 }
 

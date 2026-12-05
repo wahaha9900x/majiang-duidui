@@ -188,7 +188,12 @@ button { font-family: inherit; }
   border: 0;
   background: transparent;
   pointer-events: auto;
-  transition: left var(--move) ease, top var(--move) ease, width var(--move) ease, height var(--move) ease, opacity 140ms ease;
+  transition:
+    left var(--move) cubic-bezier(0.16, 0.84, 0.32, 1),
+    top var(--move) cubic-bezier(0.16, 0.84, 0.32, 1),
+    width var(--move) cubic-bezier(0.16, 0.84, 0.32, 1),
+    height var(--move) cubic-bezier(0.16, 0.84, 0.32, 1),
+    opacity 140ms ease;
 }
 
 .tile.no-anim { transition: none; }
@@ -243,6 +248,13 @@ button { font-family: inherit; }
   outline-offset: 3px;
 }
 .tile.fly { z-index: 9; }
+.tile.landed .shell { animation: landPop 160ms ease-out; }
+
+@keyframes landPop {
+  0% { transform: scale(0.94); }
+  55% { transform: scale(1.05); }
+  100% { transform: scale(1); }
+}
 .tile.clearing { opacity: 0; }
 .tile.shake .shell { animation: shake 220ms linear; }
 
@@ -376,6 +388,20 @@ button { font-family: inherit; }
   0% { opacity: 1; transform: translate(0, 0) rotate(0deg); }
   40% { opacity: 1; }
   100% { transform: translate(var(--dx), var(--dy)) rotate(var(--rot)); opacity: 0; }
+}
+
+.win-spark {
+  position: absolute;
+  z-index: 15;
+  pointer-events: none;
+  border-radius: 3px;
+  animation: winRise var(--win, 480ms) ease-out forwards;
+}
+
+@keyframes winRise {
+  0% { opacity: 0; transform: translate(0, 0) scale(0.6) rotate(0deg); }
+  18% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1) rotate(var(--rot)); }
 }
 
 .tile.shattering { pointer-events: none; }

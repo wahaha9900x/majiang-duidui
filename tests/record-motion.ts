@@ -63,25 +63,29 @@ async function main(): Promise<void> {
   const loss = findLosingLine(makeSim(rich.tiles, rich.types.slice()));
   if (!fourth || !loss) throw new Error('missing demo lines');
 
-  await clip('pair-clear', async (page) => {
+  await clip('phase2-fly-in', async (page) => {
     await page.goto(`file:///workspace/preview/index.html?debug=1&level=${pair.level}`);
     await page.waitForSelector('.tile');
     await jump(page, pair.prefix);
     await page.locator(`.tile[data-id="${pair.tap}"]`).click();
-    await page.waitForTimeout(MOTION.flyMs + 80);
-    await shot(page, 'pair-hold');
-    await page.waitForTimeout(MOTION.pairHoldMs + 80);
-    await shot(page, 'pair-shatter');
-    await page.waitForTimeout(MOTION.shatterMs + 120);
-    await shot(page, 'pair-after');
+    await page.waitForTimeout(MOTION.flyMs + 50);
+    await shot(page, 'phase2-fly-land');
+    await page.waitForTimeout(160);
+    await shot(page, 'phase2-pair-hold');
+    await page.waitForTimeout(MOTION.pairHoldMs - 160 + 140);
+    await shot(page, 'phase2-pair-shatter');
+    await page.waitForTimeout(MOTION.shatterMs - 140 + 80);
+    await shot(page, 'phase2-shift');
+    await page.waitForTimeout(MOTION.shiftMs + 40);
+    await shot(page, 'phase2-shift-after');
   });
 
-  await clip('fourth-slot-clear', async (page) => {
+  await clip('phase2-fourth-slot', async (page) => {
     await page.goto(`file:///workspace/preview/index.html?debug=1&level=${rich.id}`);
     await page.waitForSelector('.tile');
     await jump(page, fourth.slice(0, -1));
     await page.locator(`.tile[data-id="${fourth[fourth.length - 1]}"]`).click({ force: true });
-    await page.waitForTimeout(MOTION.flyMs + 80);
+    await page.waitForTimeout(MOTION.flyMs + 70);
     const aligned = await page.evaluate(() => {
       const slots = [...document.querySelectorAll('.slot')].map((node) => node.getBoundingClientRect());
       const tiles = [...document.querySelectorAll('.tile')].map((node) => node.getBoundingClientRect());
@@ -89,22 +93,38 @@ async function main(): Promise<void> {
       return { slots: slots.length, inTray: inTray.length };
     });
     if (aligned.slots !== 4 || aligned.inTray !== 4) throw new Error('fourth-slot hold is not four tiles in four slots ' + JSON.stringify(aligned));
-    await shot(page, 'fourth-slot-hold');
-    await page.waitForTimeout(MOTION.pairHoldMs + 40);
-    await shot(page, 'fourth-slot-shatter');
-    await page.waitForTimeout(MOTION.shatterMs + 160);
-    await shot(page, 'fourth-slot-after');
+    await shot(page, 'phase2-fourth-hold');
+    await page.waitForTimeout(MOTION.pairHoldMs + MOTION.shatterMs + MOTION.shiftMs + 200);
+    await shot(page, 'phase2-fourth-after');
   });
 
-  await clip('stuck-dialog', async (page) => {
+  const level1 = LEVELS[0];
+  await clip('phase2-win', async (page) => {
+    await page.goto('file:///workspace/preview/index.html?debug=1&level=1');
+    await page.waitForSelector('.tile');
+    await jump(page, level1.solution.slice(0, -1));
+    await page.locator(`.tile[data-id="${level1.solution[level1.solution.length - 1]}"]`).click({ force: true });
+    await page.waitForTimeout(MOTION.flyMs + MOTION.pairHoldMs + MOTION.shatterMs + MOTION.shiftMs + MOTION.winFlourishMs + 200);
+    const win = await page.evaluate(() => {
+      const title = document.querySelector('#modal-title')?.textContent || '';
+      const body = document.querySelector('#modal-body')?.textContent || '';
+      return { title, body, hidden: document.querySelector('#modal')?.hasAttribute('hidden') };
+    });
+    if (win.hidden || win.title !== '过关了' || win.body !== '这一关的牌都消完了') throw new Error('win dialog ' + JSON.stringify(win));
+    await shot(page, 'phase2-win');
+  });
+
+  await clip('phase2-fail', async (page) => {
     await page.goto(`file:///workspace/preview/index.html?debug=1&level=${rich.id}`);
     await page.waitForSelector('.tile');
     await jump(page, loss.slice(0, -1));
     await page.locator(`.tile[data-id="${loss[loss.length - 1]}"]`).click({ force: true });
     await page.waitForTimeout(MOTION.flyMs + 180);
-    await shot(page, 'stuck-hint');
-    await page.waitForTimeout(MOTION.stuckBufferMs + MOTION.dialogFadeMs + 200);
-    await shot(page, 'stuck-dialog');
+    await shot(page, 'phase2-fail-hint');
+    await page.waitForTimeout(MOTION.stuckBufferMs + MOTION.dialogFadeMs + 240);
+    const buttons = await page.locator('#modal-actions button').allInnerTexts();
+    if (buttons.length !== 1 || buttons[0].trim() !== '重新开始') throw new Error('fail buttons ' + buttons.join('|'));
+    await shot(page, 'phase2-fail-dialog');
   });
 
   await clip('stuck-undo', async (page) => {

@@ -4,6 +4,10 @@ export const MOTION = {
   flyMs: 200,
   pairHoldMs: 320,
   shatterMs: 400,
+  /** Remaining tray tiles slide left after a pair leaves. */
+  shiftMs: 220,
+  /** Soft flourish on an empty board before the win card finishes fading in. */
+  winFlourishMs: 480,
   stuckBufferMs: 1500,
   dialogFadeMs: 320,
   fragmentCount: 16,

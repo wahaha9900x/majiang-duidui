@@ -19,8 +19,9 @@ import {
   view,
 } from 'cc';
 import { LEVELS, levelById } from '../data/levels';
-import { computeLayout, landingIndex, landingSlots, layoutTiles, THEME, type PxRect } from '../core/layout';
+import { computeLayout, DESIGN_H, DESIGN_W, landingIndex, landingSlots, layoutTiles, THEME, type PxRect } from '../core/layout';
 import { MOTION } from '../core/motion';
+import { playCue } from '../core/sound';
 import { MatchSession } from '../core/session';
 import { bambooBars, faceById, type TileFace } from '../core/tileset';
 import { COPY, type TapOutcome } from '../core/types';
@@ -191,6 +192,7 @@ export class GameRoot extends Component {
     const poolBefore = session.getPool();
     const outcome = session.tap(id);
     if (outcome.kind === 'reject') return;
+    playCue('tap');
     void this.playPlacement(id, poolBefore, outcome);
   }
 
@@ -206,17 +208,24 @@ export class GameRoot extends Component {
     const incoming = this.tileNodes.get(id);
     if (incoming) moves.push(this.moveNode(incoming, rects[index], MOTION.flyMs));
     await Promise.all(moves);
+    playCue('land');
     if (outcome.clearedIds) {
       await this.wait(MOTION.pairHoldMs);
+      playCue('clear');
       for (const cleared of outcome.clearedIds) {
         const node = this.tileNodes.get(cleared);
         if (node) this.shatterAt(node);
       }
       await this.wait(MOTION.shatterMs);
+      await this.shiftTray();
     }
     this.refresh();
-    if (outcome.kind === 'win') this.openModal('win', true);
-    else if (outcome.kind === 'lose') {
+    if (outcome.kind === 'win') {
+      playCue('win');
+      this.celebrateClear();
+      await this.wait(MOTION.winFlourishMs * 0.4);
+      this.openModal('win', true);
+    } else if (outcome.kind === 'lose') {
       this.nudgeSlots();
       this.toast(COPY.stuckHint, MOTION.stuckBufferMs / 1000 + 0.3);
       this.busy = false;
@@ -263,6 +272,8 @@ export class GameRoot extends Component {
   }
 
   private openModal(kind: 'lose' | 'win' | 'leave', fade = false): void {
+    this.toastGen += 1;
+    this.toastNode.active = false;
     this.modal.active = true;
     const opacity = this.modal.getComponent(UIOpacity) || this.modal.addComponent(UIOpacity);
     opacity.opacity = fade ? 0 : 255;
@@ -272,6 +283,7 @@ export class GameRoot extends Component {
     this.modalTiles.active = false;
     this.modalTiles.removeAllChildren();
     if (kind === 'lose') {
+      playCue('fail');
       this.session?.lockEnd();
       this.showStuckTiles();
       this.modalTitle.string = COPY.loseTitle;
@@ -288,6 +300,8 @@ export class GameRoot extends Component {
     if (kind === 'win') {
       this.modalTitle.string = COPY.winTitle;
       this.modalTitle.color = color(THEME.ok);
+      this.modalBody.node.active = true;
+      this.modalBody.string = COPY.winLead;
       const levelId = this.session ? this.session.level.id : 1;
       const hasNext = LEVELS.some((level) => level.id === levelId + 1);
       this.modalAction(hasNext ? COPY.next : COPY.backToLevels, 0, THEME.ok, THEME.okText, () => {
@@ -325,7 +339,7 @@ export class GameRoot extends Component {
     pool.forEach((id, index) => {
       const node = this.make('Stuck' + id, this.modalTiles);
       this.place(node, { x: x0 + index * (tileW + gap), y: 8, w: tileW, h: tileH });
-      this.paintTile(node, session.typeOf(id), tileW, tileH, false);
+      this.paintTile(node, session.typeOf(id), tileW, tileH, 'free');
     });
   }
 
@@ -389,6 +403,50 @@ export class GameRoot extends Component {
         .to(0.07, { position: new Vec3(origin.x - 8, origin.y, 0) })
         .to(0.07, { position: new Vec3(origin.x + 8, origin.y, 0) })
         .to(0.07, { position: origin })
+        .start();
+    }
+  }
+
+  /** Slide the tiles still in the tray left, into the gaps a clear left behind. */
+  private async shiftTray(): Promise<void> {
+    const session = this.session;
+    if (!session) return;
+    const rects = landingSlots(computeLayout(this.width, this.height));
+    const moves: Promise<void>[] = [];
+    session.getPool().forEach((id, index) => {
+      const node = this.tileNodes.get(id);
+      if (node && node.active) moves.push(this.moveNode(node, rects[index], MOTION.shiftMs));
+    });
+    await Promise.all(moves);
+  }
+
+  /** A short ring of wood, ivory, and gold chips on the empty table. */
+  private celebrateClear(): void {
+    const layout = computeLayout(this.width, this.height);
+    const table = layout.table;
+    const parentUi = this.tileRoot.getComponent(UITransform);
+    const pw = parentUi && parentUi.width > 0 ? parentUi.width : this.width;
+    const ph = parentUi && parentUi.height > 0 ? parentUi.height : this.height;
+    const cx = table.x + table.w / 2 - pw / 2;
+    const cy = ph / 2 - (table.y + table.h * 0.42);
+    for (let i = 0; i < 18; i++) {
+      const spark = this.make('WinSpark', this.tileRoot);
+      const fw = 12 + (i % 4) * 6;
+      const fh = 8 + (i % 3) * 5;
+      const ui = spark.getComponent(UITransform)!;
+      ui.setContentSize(fw, fh);
+      spark.setPosition(cx, cy, 0);
+      const g = spark.addComponent(Graphics);
+      g.fillColor = color(MOTION.fragmentColors[i % MOTION.fragmentColors.length]);
+      g.roundRect(-fw / 2, -fh / 2, fw, fh, 3);
+      g.fill();
+      const angle = (i / 18) * Math.PI * 2;
+      const dist = 90 + (i % 5) * 34;
+      tween(spark)
+        .to(MOTION.winFlourishMs / 1000, {
+          position: new Vec3(cx + Math.cos(angle) * dist, cy - Math.sin(angle) * dist + 36, 0),
+        })
+        .call(() => spark.destroy())
         .start();
     }
   }
@@ -457,6 +515,7 @@ export class GameRoot extends Component {
     detail.overflow = Overflow.SHRINK;
     node.on(Node.EventType.TOUCH_END, (event: EventTouch) => {
       event.propagationStopped = true;
+      playCue('button');
       this.startLevel(id);
     }, this);
   }
@@ -467,6 +526,7 @@ export class GameRoot extends Component {
     label.isBold = true;
     node.on(Node.EventType.TOUCH_END, (event: EventTouch) => {
       event.propagationStopped = true;
+      playCue('button');
       onClick();
     }, this);
     return { node, label };
