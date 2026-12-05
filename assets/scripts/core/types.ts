@@ -4,7 +4,11 @@ export const SLOT_COUNT = 4;
 
 export const COPY = {
   gameTitle: '麻将对对消除',
-  loseTitle: '没有空位了',
+  /** Near-tray hint when a full tray still has a matching tile. Not a dialog. */
+  noSpaceHint: '没有空位了',
+  /** Hint, then the end dialog, when the tray is full and nothing left can pair. */
+  stuckHint: '没有可以消除的了',
+  loseTitle: '没有可以消除的了',
   restart: '重新开始',
   undo: '撤销',
   hint: '提示',
@@ -53,7 +57,7 @@ export interface LevelData {
 
 export type Status = 'play' | 'win' | 'lose';
 
-export type TapKind = 'reject' | 'move' | 'win' | 'lose';
+export type TapKind = 'reject' | 'bounce' | 'move' | 'win' | 'lose';
 
 export interface TapOutcome {
   kind: TapKind;

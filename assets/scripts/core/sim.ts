@@ -61,9 +61,10 @@ export function hasFreeMatch(sim: Sim): boolean {
 /**
  * Apply one tap.
  * - Covered / missing tiles are rejected and do not change the board.
- * - A non-matching tap when the pool is already full loses immediately and does not enter the pool.
+ * - A non-matching tap when the pool is already full does not enter and is not a loss
+ *   while some free tile can still pair. The view bounces that tile.
  * - A matching tap is legal even when the pool is full: the pair is removed and a slot frees.
- * - After a legal placement, a full pool with no free matching tile is also a loss.
+ * - After a legal placement, a full pool with no free matching tile is a loss (stuck).
  */
 export function applyTap(sim: Sim, id: number): TapOutcome {
   if (id < 0 || id >= sim.removed.length || sim.removed[id]) {
@@ -79,7 +80,7 @@ export function applyTap(sim: Sim, id: number): TapOutcome {
     }
   }
   if (matchIdx < 0 && sim.pool.length >= SLOT_COUNT) {
-    return { kind: 'lose', reason: 'no-space', placedId: id };
+    return { kind: 'bounce', reason: 'no-space', placedId: id };
   }
   sim.removed[id] = 1;
   let clearedIds: number[] | undefined;

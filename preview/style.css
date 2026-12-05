@@ -284,6 +284,91 @@ button { font-family: inherit; }
   text-shadow: 0 0 0 #1651b0;
 }
 
+#tray-hint {
+  position: absolute;
+  z-index: 14;
+  left: 70px;
+  top: 318px;
+  width: 580px;
+  min-height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 18px;
+  background: #3a2718;
+  color: #fff6e4;
+  font-size: 34px;
+  font-weight: 800;
+  border-radius: 16px;
+  pointer-events: none;
+  text-align: center;
+}
+
+.slot.flash {
+  animation: slotNudge 280ms ease;
+  box-shadow: 0 0 0 4px #e2c48a;
+}
+
+@keyframes slotNudge {
+  0%, 100% { transform: translateX(0); }
+  35% { transform: translateX(-7px); }
+  70% { transform: translateX(7px); }
+}
+
+.shatter-flash {
+  position: absolute;
+  z-index: 11;
+  pointer-events: none;
+  border-radius: 12px;
+  animation: tileFlash var(--shatter, 400ms) ease-out forwards;
+}
+
+@keyframes tileFlash {
+  0% { background: rgba(255, 246, 220, 0.2); box-shadow: inset 0 0 18px 4px rgba(226, 184, 96, 0.25); }
+  20% { background: rgba(255, 250, 232, 0.95); box-shadow: inset 0 0 28px 8px rgba(212, 168, 84, 0.9); }
+  100% { background: rgba(255, 244, 214, 0); opacity: 0; }
+}
+
+.crack {
+  position: absolute;
+  z-index: 12;
+  height: 5px;
+  background: #6a4324;
+  pointer-events: none;
+  transform-origin: left center;
+  animation: crackFade var(--shatter, 400ms) ease-out forwards;
+}
+
+@keyframes crackFade {
+  0% { opacity: 0; }
+  15% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.frag {
+  position: absolute;
+  z-index: 13;
+  pointer-events: none;
+  border-radius: 2px;
+  animation: burst var(--shatter, 400ms) ease-out forwards;
+}
+
+@keyframes burst {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0deg); }
+  40% { opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) rotate(var(--rot)); opacity: 0; }
+}
+
+.tile.shattering { pointer-events: none; }
+.tile.shattering .shell {
+  animation: shellBreak var(--shatter, 400ms) ease-out forwards;
+}
+
+@keyframes shellBreak {
+  20% { filter: brightness(1.8); }
+  100% { opacity: 0; transform: scale(0.86); }
+}
+
 #toast {
   left: 50%;
   transform: translateX(-50%);
@@ -300,7 +385,7 @@ button { font-family: inherit; }
   pointer-events: none;
 }
 
-#toast[hidden], #modal[hidden], #home[hidden], #play[hidden] { display: none !important; }
+#toast[hidden], #tray-hint[hidden], #modal[hidden], #home[hidden], #play[hidden] { display: none !important; }
 
 #modal {
   inset: 0;
@@ -309,7 +394,11 @@ button { font-family: inherit; }
   display: flex;
   align-items: center;
   justify-content: center;
+  opacity: 0;
+  transition: opacity 320ms ease;
 }
+
+#modal.shown { opacity: 1; }
 
 .modal-card {
   width: 600px;

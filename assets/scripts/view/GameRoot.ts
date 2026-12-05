@@ -11,15 +11,19 @@ import {
   Node,
   Overflow,
   ResolutionPolicy,
+  tween,
+  UIOpacity,
   UITransform,
+  Vec3,
   VerticalAlign,
   view,
 } from 'cc';
 import { LEVELS, levelById } from '../data/levels';
-import { computeLayout, DESIGN_H, DESIGN_W, layoutTiles, THEME, type PxRect } from '../core/layout';
+import { computeLayout, landingIndex, landingSlots, layoutTiles, THEME, type PxRect } from '../core/layout';
+import { MOTION } from '../core/motion';
 import { MatchSession } from '../core/session';
 import { bambooBars, faceById, type TileFace } from '../core/tileset';
-import { COPY } from '../core/types';
+import { COPY, type TapOutcome } from '../core/types';
 
 const { ccclass } = _decorator;
 
@@ -30,9 +34,12 @@ const { ccclass } = _decorator;
 @ccclass('GameRoot')
 export class GameRoot extends Component {
   private session: MatchSession | null = null;
+  private busy = false;
   private home!: Node;
   private play!: Node;
   private modal!: Node;
+  private slotNodes: Node[] = [];
+  private tileNodes = new Map<number, Node>();
   private levelLabel!: Label;
   private remainLabel!: Label;
   private toastNode!: Node;
@@ -89,6 +96,7 @@ export class GameRoot extends Component {
     for (const slot of layout.slots) {
       const node = this.panel(this.play, slot, THEME.cream, 14, THEME.slotLine, 3);
       this.labelOn(node, '空', 36, color(THEME.slotLine), { x: 0, y: 0, w: slot.w, h: slot.h });
+      this.slotNodes.push(node);
     }
     this.tileRoot = this.make('Tiles', this.play);
     this.place(this.tileRoot, { x: 0, y: 0, w: this.width, h: this.height });
@@ -102,7 +110,7 @@ export class GameRoot extends Component {
     for (const spec of layout.buttons) {
       this.button(this.play, spec.label, spec.rect, () => this.onBar(spec.id), 40);
     }
-    this.toastNode = this.panel(this.play, { x: 80, y: 1000, w: 560, h: 72 }, THEME.ink, 16);
+    this.toastNode = this.panel(this.play, { x: 70, y: 318, w: 580, h: 68 }, THEME.ink, 16);
     this.toastLabel = this.labelOn(this.toastNode, '', 30, color(THEME.btnText), { x: 0, y: 0, w: 560, h: 72 });
     this.toastNode.active = false;
   }
@@ -128,6 +136,8 @@ export class GameRoot extends Component {
   }
 
   private startLevel(id: number): void {
+    this.unschedule(this.fireStuckFail);
+    this.busy = false;
     this.session = new MatchSession(levelById(id));
     this.home.active = false;
     this.play.active = true;
@@ -142,6 +152,7 @@ export class GameRoot extends Component {
     this.levelLabel.string = `${COPY.levelLabel(session.level.id)}  ${session.level.title}`;
     this.remainLabel.string = COPY.remain(session.boardLeft());
     this.tileRoot.removeAllChildren();
+    this.tileNodes.clear();
     const layout = computeLayout(this.width, this.height);
     const placed = layoutTiles(session.tiles, layout.table);
     const byId = new Map(placed.placed.map((item) => [item.id, item]));
@@ -159,6 +170,7 @@ export class GameRoot extends Component {
       this.place(node, item.rect);
       this.paintTile(node, session.typeOf(item.id), item.rect.w, item.rect.h, session.isCoveredTile(item.id));
       if (session.hintId === item.id) this.outline(node, color(THEME.hint), 6);
+      this.tileNodes.set(item.id, node);
       if (session.isFree(item.id)) {
         node.on(Node.EventType.TOUCH_END, (event: EventTouch) => {
           event.propagationStopped = true;
@@ -170,22 +182,89 @@ export class GameRoot extends Component {
 
   private onTile(id: number): void {
     const session = this.session;
-    if (!session || session.status !== 'play' || this.modal.active) return;
+    if (!session || this.busy || session.status !== 'play' || this.modal.active) return;
+    const poolBefore = session.getPool();
     const outcome = session.tap(id);
     if (outcome.kind === 'reject') return;
-    this.refresh();
-    if (outcome.kind === 'win') this.openModal('win');
-    else if (outcome.kind === 'lose') this.openModal('lose');
+    if (outcome.kind === 'bounce') {
+      void this.playBounce(id);
+      return;
+    }
+    void this.playPlacement(id, poolBefore, outcome);
   }
+
+  private async playBounce(id: number): Promise<void> {
+    this.busy = true;
+    const node = this.tileNodes.get(id);
+    if (node) {
+      const start = node.position.clone();
+      const layout = computeLayout(this.width, this.height);
+      const parentUi = this.tileRoot.getComponent(UITransform)!;
+      const tray = layout.pool;
+      const tx = tray.x + tray.w / 2 - parentUi.width / 2;
+      const ty = parentUi.height / 2 - (tray.y + tray.h + 6 + (node.getComponent(UITransform)?.height || 0) / 2);
+      const mid = new Vec3(tx, ty, 0);
+      await this.tweenPos(node, mid, MOTION.lungeMs);
+      this.nudgeSlots();
+      this.toast(COPY.noSpaceHint, 1.4);
+      await this.tweenPos(node, start, MOTION.bounceMs);
+    } else {
+      this.toast(COPY.noSpaceHint, 1.4);
+    }
+    this.busy = false;
+  }
+
+  private async playPlacement(id: number, poolBefore: number[], outcome: TapOutcome): Promise<void> {
+    this.busy = true;
+    const matching = !!outcome.clearedIds;
+    const rects = landingSlots(poolBefore.length, matching, computeLayout(this.width, this.height));
+    const index = landingIndex(poolBefore.length);
+    const moves: Promise<void>[] = [];
+    for (let i = 0; i < poolBefore.length; i++) {
+      const node = this.tileNodes.get(poolBefore[i]);
+      if (node) moves.push(this.moveNode(node, rects[i], MOTION.flyMs));
+    }
+    const incoming = this.tileNodes.get(id);
+    if (incoming) moves.push(this.moveNode(incoming, rects[index], MOTION.flyMs));
+    await Promise.all(moves);
+    if (outcome.clearedIds) {
+      await this.wait(MOTION.pairHoldMs);
+      for (const cleared of outcome.clearedIds) {
+        const node = this.tileNodes.get(cleared);
+        if (node) this.shatterAt(node);
+      }
+      await this.wait(MOTION.shatterMs);
+    }
+    this.refresh();
+    if (outcome.kind === 'win') this.openModal('win', true);
+    else if (outcome.kind === 'lose') {
+      this.nudgeSlots();
+      this.toast(COPY.stuckHint, MOTION.stuckBufferMs / 1000 + 0.3);
+      this.busy = false;
+      this.scheduleOnce(this.fireStuckFail, MOTION.stuckBufferMs / 1000);
+      return;
+    }
+    this.busy = false;
+  }
+
+  private fireStuckFail = (): void => {
+    if (!this.session || this.session.status !== 'lose' || this.modal.active) return;
+    this.openModal('lose', true);
+  };
 
   private onBar(id: 'undo' | 'hint' | 'shuffle'): void {
     const session = this.session;
-    if (!session || this.modal.active || session.status !== 'play') return;
+    if (!session || this.busy) return;
     if (id === 'undo') {
+      if (this.modal.active) return;
+      this.unschedule(this.fireStuckFail);
+      this.toastGen += 1;
+      this.toastNode.active = false;
       if (!session.undo()) this.toast(COPY.undoEmpty);
       else this.refresh();
       return;
     }
+    if (this.modal.active || session.status !== 'play') return;
     if (id === 'hint') {
       if (session.hint() === null) this.toast(COPY.hintRefuse);
       else {
@@ -201,14 +280,19 @@ export class GameRoot extends Component {
     }
   }
 
-  private openModal(kind: 'lose' | 'win' | 'leave'): void {
+  private openModal(kind: 'lose' | 'win' | 'leave', fade = false): void {
     this.modal.active = true;
+    const opacity = this.modal.getComponent(UIOpacity) || this.modal.addComponent(UIOpacity);
+    opacity.opacity = fade ? 0 : 255;
+    if (fade) tween(opacity).to(MOTION.dialogFadeMs / 1000, { opacity: 255 }).start();
     this.modalButtons.removeAllChildren();
     this.modalBody.node.active = false;
     if (kind === 'lose') {
       this.modalTitle.string = COPY.loseTitle;
       this.modalTitle.color = color(THEME.danger);
       this.modalAction(COPY.restart, 0, THEME.danger, THEME.dangerText, () => {
+        this.unschedule(this.fireStuckFail);
+        this.busy = false;
         this.session?.restart();
         this.modal.active = false;
         this.refresh();
@@ -249,13 +333,100 @@ export class GameRoot extends Component {
     this.button(this.modalButtons, text, rect, onClick, 36, bg, ink);
   }
 
-  private toast(text: string): void {
+  private toast(text: string, seconds = 1.6): void {
     const gen = ++this.toastGen;
     this.toastLabel.string = text;
     this.toastNode.active = true;
     this.scheduleOnce(() => {
       if (gen === this.toastGen) this.toastNode.active = false;
-    }, 1.6);
+    }, seconds);
+  }
+
+  private wait(ms: number): Promise<void> {
+    if (ms <= 0) return Promise.resolve();
+    return new Promise((resolve) => this.scheduleOnce(() => resolve(), ms / 1000));
+  }
+
+  private tweenPos(node: Node, position: Vec3, ms: number): Promise<void> {
+    if (ms <= 0) {
+      node.setPosition(position);
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      tween(node).to(ms / 1000, { position }).call(() => resolve()).start();
+    });
+  }
+
+  private async moveNode(node: Node, rect: PxRect, ms: number): Promise<void> {
+    const parentUi = node.parent?.getComponent(UITransform);
+    const pw = parentUi && parentUi.width > 0 ? parentUi.width : this.width;
+    const ph = parentUi && parentUi.height > 0 ? parentUi.height : this.height;
+    const ui = node.getComponent(UITransform)!;
+    const x = rect.x + rect.w / 2 - pw / 2;
+    const y = ph / 2 - (rect.y + rect.h / 2);
+    const sx = ui.width > 0 ? rect.w / ui.width : 1;
+    const sy = ui.height > 0 ? rect.h / ui.height : 1;
+    if (ms <= 0) {
+      node.setPosition(x, y, 0);
+      node.setScale(sx, sy, 1);
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      tween(node)
+        .to(ms / 1000, { position: new Vec3(x, y, 0), scale: new Vec3(sx, sy, 1) })
+        .call(() => resolve())
+        .start();
+    });
+  }
+
+  private nudgeSlots(): void {
+    for (const slot of this.slotNodes) {
+      const origin = slot.position.clone();
+      tween(slot)
+        .to(0.07, { position: new Vec3(origin.x - 8, origin.y, 0) })
+        .to(0.07, { position: new Vec3(origin.x + 8, origin.y, 0) })
+        .to(0.07, { position: origin })
+        .start();
+    }
+  }
+
+  private shatterAt(node: Node): void {
+    const pos = node.position.clone();
+    const ui = node.getComponent(UITransform)!;
+    const w = ui.width * Math.abs(node.scale.x);
+    const h = ui.height * Math.abs(node.scale.y);
+    node.active = false;
+    const flash = this.make('Flash', this.tileRoot);
+    const flashUi = flash.getComponent(UITransform)!;
+    flashUi.setContentSize(w, h);
+    flash.setPosition(pos);
+    const paint = flash.addComponent(Graphics);
+    paint.fillColor = color('#FFF6DC');
+    paint.roundRect(-w / 2, -h / 2, w, h, 10);
+    paint.fill();
+    const flashOpacity = flash.addComponent(UIOpacity);
+    flashOpacity.opacity = 230;
+    tween(flashOpacity).to(MOTION.shatterMs / 1000, { opacity: 0 }).call(() => flash.destroy()).start();
+    for (let i = 0; i < MOTION.fragmentCount; i++) {
+      const frag = this.make('Frag', this.tileRoot);
+      const fw = 14 + (i % 4) * 5;
+      const fh = 10 + (i % 3) * 5;
+      const fragUi = frag.getComponent(UITransform)!;
+      fragUi.setContentSize(fw, fh);
+      const ox = ((i % 5) - 2) * (w / 6);
+      const oy = (Math.floor(i / 5) - 1) * (h / 5);
+      frag.setPosition(pos.x + ox, pos.y + oy, 0);
+      const g = frag.addComponent(Graphics);
+      g.fillColor = color(MOTION.fragmentColors[i % MOTION.fragmentColors.length]);
+      g.roundRect(-fw / 2, -fh / 2, fw, fh, 2);
+      g.fill();
+      const angle = (i / MOTION.fragmentCount) * Math.PI * 2;
+      const dist = 34 + (i % 5) * 14;
+      tween(frag)
+        .to(MOTION.shatterMs / 1000, { position: new Vec3(pos.x + Math.cos(angle) * dist, pos.y + Math.sin(angle) * dist, 0) })
+        .call(() => frag.destroy())
+        .start();
+    }
   }
 
   /** Title and blurb sit in their own boxes so a long subtitle cannot cover the line above or the next button. */

@@ -7,7 +7,7 @@ import { computeLayout, layoutTiles } from '../assets/scripts/core/layout';
 import { auditSolution } from '../assets/scripts/core/sequence';
 import { MatchSession } from '../assets/scripts/core/session';
 import { applyTap, makeSim } from '../assets/scripts/core/sim';
-import { findLosingLine, proveUnlosable, solve } from '../assets/scripts/core/solver';
+import { findFullTrayChoice, findLosingLine, proveUnlosable, solve } from '../assets/scripts/core/solver';
 import { COPY, SLOT_COUNT } from '../assets/scripts/core/types';
 import type { LevelData, TileGeom } from '../assets/scripts/core/types';
 import { LEVELS } from '../assets/scripts/data/levels';
@@ -43,7 +43,9 @@ function freshLevels(): LevelData[] {
 }
 
 function ruleFixtures(): void {
-  check(COPY.loseTitle === '没有空位了', 'failure copy');
+  check(COPY.noSpaceHint === '没有空位了', 'full-tray hint copy');
+  check(COPY.stuckHint === '没有可以消除的了', 'stuck hint copy');
+  check(COPY.loseTitle === '没有可以消除的了', 'end dialog copy');
   check(COPY.restart === '重新开始', 'restart copy');
   check(SLOT_COUNT === 4, 'slot count');
 
@@ -97,9 +99,12 @@ function ruleFixtures(): void {
   for (const id of [0, 1, 2, 3]) check(applyTap(simFull, id).kind === 'move', 'fill pool before a mismatch');
   check(simFull.pool.length === 4, 'pool is full with a match still on the table');
   const five = applyTap(simFull, 5);
-  check(five.kind === 'lose' && five.reason === 'no-space', 'fifth unique loses');
-  check(simFull.pool.length === 4, 'rejected tile stayed out of the pool');
-  check(simFull.removed[5] === 0, 'rejected tile stayed on the table');
+  check(five.kind === 'bounce' && five.reason === 'no-space', 'fifth unique bounces');
+  check(simFull.pool.length === 4, 'bounced tile stayed out of the pool');
+  check(simFull.removed[5] === 0, 'bounced tile stayed on the table');
+  const still = applyTap(simFull, 4);
+  check(still.kind === 'move' && still.clearedIds, 'match still clears a full tray');
+  check(simFull.pool.length === 3, 'pair left three tiles');
 
   // Covered tile cannot be tapped. Stuck when the pool is full and partners are buried.
   const buriedCells = [
@@ -232,13 +237,23 @@ function lossesAndTutorial(): void {
       check(loss === null, `level ${level.id} should not have a short losing line`);
       continue;
     }
+    const choice = findFullTrayChoice(makeSim(level.tiles, level.types.slice()), 100000);
+    if (distinct >= 8) check(choice !== null, `level ${level.id} should have a full tray with a match left`);
     const session = new MatchSession(level);
     const loss = findLosingLine(snapshot(session), 100000);
-    check(loss !== null, `level ${level.id} should be losable`);
+    check(loss !== null, `level ${level.id} should be losable by a stuck tray`);
     const sim = makeSim(level.tiles, level.types.slice());
     for (let i = 0; i < loss!.length; i++) {
       const outcome = applyTap(sim, loss![i]);
-      if (i === loss!.length - 1) check(outcome.kind === 'lose', `level ${level.id} losing line did not lose`);
+      if (i === loss!.length - 1) {
+        check(outcome.kind === 'lose' && outcome.reason === 'stuck', `level ${level.id} losing line did not stick`);
+        const played = new MatchSession(level);
+        for (let step = 0; step < loss!.length - 1; step++) played.tap(loss![step]);
+        const stuck = played.tap(loss![loss!.length - 1]);
+        check(stuck.kind === 'lose' && played.status === 'lose', 'stuck marks the session');
+        check(played.undo() && played.status === 'play', 'undo during a stuck tray cancels the fail');
+        check(played.getPool().length === 3, 'undo removed the fourth tray tile');
+      }
       else check(outcome.kind === 'move', `level ${level.id} losing line broke early ${outcome.kind}`);
     }
   }

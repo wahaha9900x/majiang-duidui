@@ -1,20 +1,27 @@
 import { levelById, LEVELS } from '../assets/scripts/data/levels';
-import { computeLayout, layoutTiles, type PxRect } from '../assets/scripts/core/layout';
+import { computeLayout, landingIndex, landingSlots, layoutTiles, type PxRect } from '../assets/scripts/core/layout';
+import { MOTION } from '../assets/scripts/core/motion';
 import { MatchSession } from '../assets/scripts/core/session';
 import { bambooBars, faceById } from '../assets/scripts/core/tileset';
 import { COPY, type TapOutcome } from '../assets/scripts/core/types';
 
 const params = new URLSearchParams(location.search);
 const FAST = params.get('fast') === '1';
-const MOVE_MS = FAST ? 0 : 170;
+function paced(ms: number): number {
+  return FAST ? 0 : ms;
+}
+const BUFFER_MS = params.has('buffer') ? Number(params.get('buffer')) : paced(MOTION.stuckBufferMs);
 
 const stage = document.getElementById('stage') as HTMLDivElement;
-stage.style.setProperty('--move', FAST ? '0ms' : '170ms');
+stage.style.setProperty('--move', FAST ? '0ms' : `${MOTION.flyMs}ms`);
+stage.style.setProperty('--shatter', FAST ? '0ms' : `${MOTION.shatterMs}ms`);
 
 let session: MatchSession | null = null;
 let rev = 0;
 let busy = false;
 let toastTimer = 0;
+let failToken = 0;
+let failTimer = 0;
 const tileButtons = new Map<number, HTMLButtonElement>();
 
 const home = el('div', 'home');
@@ -28,6 +35,7 @@ const pool = el('div', 'pool');
 const table = el('div', 'table');
 const pieces = el('div', 'pieces');
 const toast = el('div', 'toast');
+const trayHint = el('div', 'tray-hint');
 const modal = el('div', 'modal');
 const modalCard = el('div', 'modal-card');
 modalCard.className = 'modal-card';
@@ -41,11 +49,12 @@ title.textContent = COPY.gameTitle;
 selectBtn.textContent = COPY.select;
 selectBtn.type = 'button';
 toast.hidden = true;
+trayHint.hidden = true;
 modal.hidden = true;
 play.hidden = true;
 
 stage.append(home, play);
-play.append(topbar, pool, table, title, levelText, remainText, selectBtn, pieces, toast, modal);
+play.append(topbar, pool, table, title, levelText, remainText, selectBtn, pieces, trayHint, toast, modal);
 modal.append(modalCard);
 modalCard.append(modalTitle, modalBody, modalActions);
 
@@ -144,6 +153,7 @@ function buildChrome(): void {
 }
 
 function renderHome(): void {
+  cancelFail();
   home.hidden = false;
   play.hidden = true;
   modal.hidden = true;
@@ -174,6 +184,7 @@ function renderHome(): void {
 }
 
 function startLevel(id: number): void {
+  cancelFail();
   session = new MatchSession(levelById(id));
   tileButtons.forEach((button) => button.remove());
   tileButtons.clear();
@@ -243,56 +254,177 @@ function ensureTile(id: number): HTMLButtonElement {
   return button;
 }
 
+function readRect(button: HTMLElement): PxRect {
+  return {
+    x: parseFloat(button.style.left) || 0,
+    y: parseFloat(button.style.top) || 0,
+    w: parseFloat(button.style.width) || 0,
+    h: parseFloat(button.style.height) || 0,
+  };
+}
+
+function placeTile(button: HTMLElement, rect: PxRect, animate: boolean): void {
+  button.classList.toggle('no-anim', !animate);
+  place(button, rect);
+  button.style.fontSize = `${Math.max(20, rect.w * 0.42)}px`;
+}
+
+function showTrayHint(text: string): void {
+  trayHint.hidden = false;
+  trayHint.textContent = text;
+  bump();
+}
+
+function hideTrayHint(): void {
+  trayHint.hidden = true;
+}
+
+function cancelFail(): void {
+  failToken += 1;
+  window.clearTimeout(failTimer);
+  hideTrayHint();
+}
+
 async function onTile(id: number): Promise<void> {
   if (!session || busy || session.status !== 'play' || !modal.hidden) return;
   if (!session.isFree(id)) return;
+  hideTrayHint();
   const poolBefore = session.getPool();
   const outcome = session.tap(id);
   if (outcome.kind === 'reject') return;
   busy = true;
-  if (outcome.kind === 'lose' && outcome.reason === 'no-space') {
-    const button = tileButtons.get(id);
-    button?.classList.add('shake');
-    await wait(FAST ? 0 : 240);
-    button?.classList.remove('shake');
-    openModal('lose');
+  if (outcome.kind === 'bounce') {
+    await lungeBack(id);
     busy = false;
     bump();
     return;
   }
-  await fly(id, poolBefore, outcome);
+  await landInTray(id, poolBefore, !!outcome.clearedIds);
   if (outcome.clearedIds) {
-    for (const cleared of outcome.clearedIds) tileButtons.get(cleared)?.classList.add('clearing');
-    await wait(FAST ? 0 : 150);
+    await wait(paced(MOTION.pairHoldMs));
+    shatterTiles(outcome.clearedIds);
+    await wait(paced(MOTION.shatterMs));
   }
   renderBoard(false);
   if (outcome.kind === 'win') openModal('win');
-  else if (outcome.kind === 'lose') openModal('lose');
+  else if (outcome.kind === 'lose') armStuckFail();
   busy = false;
+  bump();
 }
 
-async function fly(id: number, poolBefore: number[], outcome: TapOutcome): Promise<void> {
-  const layout = computeLayout();
-  const button = tileButtons.get(id);
-  if (!button || !session) return;
-  let rect: PxRect;
-  if (outcome.clearedIds) {
-    const partner = outcome.clearedIds[0];
-    const slot = poolBefore.indexOf(partner);
-    rect = layout.slots[Math.max(0, slot)];
-  } else {
-    rect = layout.slots[Math.min(3, poolBefore.length)];
+async function landInTray(id: number, poolBefore: number[], matching: boolean): Promise<void> {
+  const rects = landingSlots(poolBefore.length, matching);
+  const index = landingIndex(poolBefore.length);
+  for (let i = 0; i < poolBefore.length; i++) {
+    const button = tileButtons.get(poolBefore[i]);
+    if (!button) continue;
+    placeTile(button, rects[i], true);
   }
-  button.classList.add('fly');
-  button.classList.remove('no-anim');
-  place(button, rect);
-  button.style.fontSize = `${Math.max(20, rect.w * 0.42)}px`;
-  await wait(MOVE_MS + 20);
-  button.classList.remove('fly');
+  const incoming = tileButtons.get(id);
+  if (!incoming) {
+    await wait(paced(MOTION.flyMs));
+    return;
+  }
+  incoming.classList.add('fly');
+  placeTile(incoming, rects[index], true);
+  await wait(paced(MOTION.flyMs) + (FAST ? 0 : 30));
+  incoming.classList.remove('fly');
+}
+
+async function lungeBack(id: number): Promise<void> {
+  const button = tileButtons.get(id);
+  if (!button) return;
+  const from = readRect(button);
+  const tray = computeLayout().pool;
+  const toward: PxRect = {
+    x: tray.x + (tray.w - from.w) / 2,
+    y: tray.y + tray.h + 6,
+    w: from.w,
+    h: from.h,
+  };
+  button.style.transitionDuration = `${paced(MOTION.lungeMs)}ms`;
+  placeTile(button, toward, true);
+  await wait(paced(MOTION.lungeMs));
+  for (const slot of slots) slot.classList.add('flash');
+  showTrayHint(COPY.noSpaceHint);
+  await wait(paced(90));
+  button.style.transitionDuration = `${paced(MOTION.bounceMs)}ms`;
+  placeTile(button, from, true);
+  await wait(paced(MOTION.bounceMs));
+  button.style.transitionDuration = '';
+  for (const slot of slots) slot.classList.remove('flash');
+}
+
+function shatterTiles(ids: number[]): void {
+  for (const id of ids) {
+    const button = tileButtons.get(id);
+    if (!button) continue;
+    const rect = readRect(button);
+    spawnShatter(rect);
+    button.classList.add('shattering');
+  }
+}
+
+function spawnShatter(rect: PxRect): void {
+  const flash = document.createElement('div');
+  flash.className = 'shatter-flash';
+  place(flash, rect);
+  pieces.append(flash);
+  for (let i = 0; i < 3; i++) {
+    const crack = document.createElement('i');
+    crack.className = 'crack';
+    crack.style.left = `${rect.x + rect.w * 0.18}px`;
+    crack.style.top = `${rect.y + rect.h * (0.28 + i * 0.22)}px`;
+    crack.style.width = `${rect.w * (0.55 + (i % 2) * 0.2)}px`;
+    crack.style.transform = `rotate(${i === 1 ? -18 : 14 + i * 8}deg)`;
+    pieces.append(crack);
+  }
+  for (let i = 0; i < MOTION.fragmentCount; i++) {
+    const frag = document.createElement('i');
+    frag.className = 'frag';
+    const fw = 14 + (i % 4) * 6;
+    const fh = 10 + (i % 3) * 6;
+    frag.style.left = `${rect.x + rect.w * (0.12 + (i % 5) * 0.16)}px`;
+    frag.style.top = `${rect.y + rect.h * (0.12 + Math.floor(i / 5) * 0.24)}px`;
+    frag.style.width = `${fw}px`;
+    frag.style.height = `${fh}px`;
+    frag.style.background = MOTION.fragmentColors[i % MOTION.fragmentColors.length];
+    const angle = (i / MOTION.fragmentCount) * Math.PI * 2 + 0.4;
+    const dist = 54 + (i % 5) * 22;
+    frag.style.setProperty('--dx', `${Math.cos(angle) * dist}px`);
+    frag.style.setProperty('--dy', `${Math.sin(angle) * dist}px`);
+    frag.style.setProperty('--rot', `${i * 41 - 70}deg`);
+    pieces.append(frag);
+  }
+  window.setTimeout(() => {
+    flash.remove();
+    pieces.querySelectorAll('.frag, .crack').forEach((node) => node.remove());
+  }, paced(MOTION.shatterMs) + 50);
+}
+
+function armStuckFail(): void {
+  const token = ++failToken;
+  for (const slot of slots) slot.classList.add('flash');
+  showTrayHint(COPY.stuckHint);
+  window.setTimeout(() => {
+    for (const slot of slots) slot.classList.remove('flash');
+  }, paced(280));
+  if (BUFFER_MS <= 0) {
+    hideTrayHint();
+    openModal('lose');
+    return;
+  }
+  failTimer = window.setTimeout(() => {
+    if (token !== failToken) return;
+    if (!session || session.status !== 'lose' || !modal.hidden) return;
+    hideTrayHint();
+    openModal('lose');
+  }, BUFFER_MS);
 }
 
 function onUndo(): void {
   if (!session || busy || !modal.hidden) return;
+  cancelFail();
   if (!session.undo()) {
     showToast(COPY.undoEmpty);
     return;
@@ -324,6 +456,9 @@ function onShuffle(): void {
 function openModal(kind: 'lose' | 'win' | 'leave'): void {
   if (!session && kind !== 'leave') return;
   modal.hidden = false;
+  modal.classList.remove('shown');
+  if (FAST || kind === 'leave') modal.classList.add('shown');
+  else requestAnimationFrame(() => modal.classList.add('shown'));
   modalBody.hidden = true;
   modalBody.textContent = '';
   modalActions.innerHTML = '';
@@ -399,5 +534,11 @@ const api = {
   },
   session: () => session,
   status: () => session?.status ?? 'home',
+  debugPlay: (ids: number[]) => {
+    if (!session) return;
+    cancelFail();
+    for (const id of ids) session.tap(id);
+    renderBoard(false);
+  },
 };
 (window as unknown as { __GAME__: typeof api }).__GAME__ = api;

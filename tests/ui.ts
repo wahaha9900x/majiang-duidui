@@ -2,7 +2,7 @@ import { mkdirSync } from 'fs';
 import { chromium, type Page } from 'playwright';
 import { LEVELS } from '../assets/scripts/data/levels';
 import { makeSim } from '../assets/scripts/core/sim';
-import { findLosingLine } from '../assets/scripts/core/solver';
+import { findFullTrayChoice, findLosingLine } from '../assets/scripts/core/solver';
 import { COPY } from '../assets/scripts/core/types';
 
 const OUT = '/opt/cursor/artifacts';
@@ -112,7 +112,7 @@ async function main(): Promise<void> {
   await openLevel(page, losingLevel.id);
   for (const id of loss) await clickTile(page, id);
   const loseTitle = (await page.locator('#modal-title').innerText()).trim();
-  if (loseTitle !== '没有空位了') fail('lose title [' + loseTitle + ']');
+  if (loseTitle !== '没有可以消除的了') fail('lose title [' + loseTitle + ']');
   const loseButtons = page.locator('#modal-actions button');
   if ((await loseButtons.count()) !== 1) fail('lose dialog should have one button');
   if ((await loseButtons.first().innerText()).trim() !== '重新开始') fail('restart label');
@@ -127,6 +127,47 @@ async function main(): Promise<void> {
     return { pool: current?.getPool().length ?? -1, board: current?.boardLeft() ?? -1 };
   });
   if (poolAfter.pool !== 0 || poolAfter.board !== losingLevel.tiles.length) fail('restart did not restore the level');
+
+  const bounceLevel = LEVELS.find((level) => new Set(level.types).size >= 8) || LEVELS[LEVELS.length - 1];
+  const choice = findFullTrayChoice(makeSim(bounceLevel.tiles, bounceLevel.types.slice()), 120000);
+  if (!choice) fail('no full-tray mismatch example');
+  await page.goto(`file:///workspace/preview/index.html?fast=1&debug=1&level=${bounceLevel.id}`);
+  await page.waitForSelector('.tile');
+  await page.evaluate((ids) => {
+    (window as unknown as { __GAME__: { debugPlay: (line: number[]) => void } }).__GAME__.debugPlay(ids);
+  }, choice.line);
+  await page.locator(`.tile[data-id="${choice.mismatch}"]`).click();
+  await page.waitForFunction(() => document.querySelector('#tray-hint')?.textContent === '没有空位了');
+  const afterBounce = await page.evaluate(() => {
+    const game = (window as unknown as { __GAME__: { status: () => string; session: () => { getPool: () => number[] } | null } }).__GAME__;
+    return { status: game.status(), pool: game.session()?.getPool().length ?? -1, modal: !document.querySelector('#modal')?.hasAttribute('hidden') };
+  });
+  if (afterBounce.status !== 'play' || afterBounce.pool !== 4 || afterBounce.modal) fail('bounce should keep the game going ' + JSON.stringify(afterBounce));
+  await clickTile(page, choice.matchId);
+  const afterMatch = await page.evaluate(() => {
+    const game = (window as unknown as { __GAME__: { status: () => string; session: () => { getPool: () => number[] } | null } }).__GAME__;
+    return { status: game.status(), pool: game.session()?.getPool().length ?? -1 };
+  });
+  if (afterMatch.pool !== 3) fail('full-tray match did not clear to 3, pool=' + afterMatch.pool);
+
+  await page.goto(`file:///workspace/preview/index.html?fast=1&debug=1&buffer=600&level=${losingLevel.id}`);
+  await page.waitForSelector('.tile');
+  const prefix = loss.slice(0, -1);
+  const last = loss[loss.length - 1];
+  await page.evaluate((ids) => {
+    (window as unknown as { __GAME__: { debugPlay: (line: number[]) => void } }).__GAME__.debugPlay(ids);
+  }, prefix);
+  await clickTile(page, last);
+  const hintDuringBuffer = (await page.locator('#tray-hint').innerText()).trim();
+  if (hintDuringBuffer !== '没有可以消除的了') fail('stuck hint ' + hintDuringBuffer);
+  if ((await page.locator('#modal').getAttribute('hidden')) === null) fail('dialog appeared before the buffer');
+  await page.click('[data-action="undo"]');
+  await page.waitForFunction(() => {
+    const game = (window as unknown as { __GAME__: { status: () => string } }).__GAME__;
+    return game.status() === 'play';
+  });
+  await page.waitForTimeout(700);
+  if ((await page.locator('#modal').getAttribute('hidden')) === null) fail('undo did not cancel the end dialog');
 
   await openLevel(page, 2);
   const firstTwo = LEVELS[1].solution.slice(0, 2);

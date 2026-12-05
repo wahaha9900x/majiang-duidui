@@ -93,7 +93,7 @@ export class MatchSession {
     if (this.status !== 'play') return { kind: 'reject', reason: 'busy' };
     const snap = this.capture();
     const outcome = applyTap(this.sim, id);
-    if (outcome.kind === 'reject') return outcome;
+    if (outcome.kind === 'reject' || outcome.kind === 'bounce') return outcome;
     this.hist.push(snap);
     this.hintId = null;
     if (outcome.kind === 'move' || outcome.kind === 'win' || (outcome.kind === 'lose' && outcome.reason === 'stuck')) {

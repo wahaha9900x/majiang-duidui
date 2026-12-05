@@ -3653,6 +3653,25 @@
     return found;
   }
 
+  // assets/scripts/core/motion.ts
+  var MOTION = {
+    flyMs: 200,
+    pairHoldMs: 320,
+    shatterMs: 400,
+    lungeMs: 170,
+    bounceMs: 230,
+    stuckBufferMs: 1500,
+    dialogFadeMs: 320,
+    fragmentCount: 16,
+    fragmentColors: ["#F6E7C4", "#E8C98A", "#C9A36B", "#8C5E34", "#F7F1E3", "#D4B06A", "#A67C52", "#EFE2CC"]
+  };
+  function traySlotCount(poolBefore, matching) {
+    return matching && poolBefore >= 4 ? 5 : 4;
+  }
+  function incomingSlotIndex(poolBefore) {
+    return poolBefore >= 4 ? 4 : poolBefore;
+  }
+
   // assets/scripts/core/layout.ts
   var DESIGN_W = 720;
   var DESIGN_H = 1280;
@@ -3692,6 +3711,23 @@
     const tableTop = pool2.y + pool2.h + 12;
     const table2 = { x: 10, y: tableTop, w: width - 20, h: bottomY - 12 - tableTop };
     return { width, height, topBar, title: title2, levelText: levelText2, remainText: remainText2, selectBtn: selectBtn2, pool: pool2, slots: slots2, table: table2, buttons };
+  }
+  function landingSlots(poolBefore, matching, layout = computeLayout()) {
+    const count = traySlotCount(poolBefore, matching);
+    if (count <= 4) return layout.slots;
+    const gap = 8;
+    const slotH = layout.slots[0].h;
+    const inner = layout.pool.w - 16;
+    const slotW = Math.min(layout.slots[0].w, (inner - gap * (count - 1)) / count);
+    const total = slotW * count + gap * (count - 1);
+    const x0 = layout.pool.x + (layout.pool.w - total) / 2;
+    const y = layout.slots[0].y;
+    const slots2 = [];
+    for (let i = 0; i < count; i++) slots2.push({ x: x0 + i * (slotW + gap), y, w: slotW, h: slotH });
+    return slots2;
+  }
+  function landingIndex(poolBefore) {
+    return incomingSlotIndex(poolBefore);
   }
   function layoutTiles(tiles, area) {
     if (tiles.length === 0) return { placed: [], tileW: 0, tileH: 0 };
@@ -3794,7 +3830,11 @@
   var SLOT_COUNT = 4;
   var COPY = {
     gameTitle: "\u9EBB\u5C06\u5BF9\u5BF9\u6D88\u9664",
-    loseTitle: "\u6CA1\u6709\u7A7A\u4F4D\u4E86",
+    /** Near-tray hint when a full tray still has a matching tile. Not a dialog. */
+    noSpaceHint: "\u6CA1\u6709\u7A7A\u4F4D\u4E86",
+    /** Hint, then the end dialog, when the tray is full and nothing left can pair. */
+    stuckHint: "\u6CA1\u6709\u53EF\u4EE5\u6D88\u9664\u7684\u4E86",
+    loseTitle: "\u6CA1\u6709\u53EF\u4EE5\u6D88\u9664\u7684\u4E86",
     restart: "\u91CD\u65B0\u5F00\u59CB",
     undo: "\u64A4\u9500",
     hint: "\u63D0\u793A",
@@ -3875,7 +3915,7 @@
       }
     }
     if (matchIdx < 0 && sim.pool.length >= SLOT_COUNT) {
-      return { kind: "lose", reason: "no-space", placedId: id };
+      return { kind: "bounce", reason: "no-space", placedId: id };
     }
     sim.removed[id] = 1;
     let clearedIds;
@@ -3984,11 +4024,11 @@
           path.push(id);
           return true;
         }
+        if (outcome.kind === "bounce" || outcome.kind === "reject") continue;
         if (outcome.kind === "lose") {
-          if (outcome.reason !== "no-space") revertPlacement(work, id, outcome.clearedIds);
+          revertPlacement(work, id, outcome.clearedIds);
           continue;
         }
-        if (outcome.kind === "reject") continue;
         path.push(id);
         if (dfs()) return true;
         path.pop();
@@ -4161,7 +4201,7 @@
       if (this.status !== "play") return { kind: "reject", reason: "busy" };
       const snap = this.capture();
       const outcome = applyTap(this.sim, id);
-      if (outcome.kind === "reject") return outcome;
+      if (outcome.kind === "reject" || outcome.kind === "bounce") return outcome;
       this.hist.push(snap);
       this.hintId = null;
       if (outcome.kind === "move" || outcome.kind === "win" || outcome.kind === "lose" && outcome.reason === "stuck") {
@@ -4368,13 +4408,19 @@
   // preview/main.ts
   var params = new URLSearchParams(location.search);
   var FAST = params.get("fast") === "1";
-  var MOVE_MS = FAST ? 0 : 170;
+  function paced(ms) {
+    return FAST ? 0 : ms;
+  }
+  var BUFFER_MS = params.has("buffer") ? Number(params.get("buffer")) : paced(MOTION.stuckBufferMs);
   var stage = document.getElementById("stage");
-  stage.style.setProperty("--move", FAST ? "0ms" : "170ms");
+  stage.style.setProperty("--move", FAST ? "0ms" : `${MOTION.flyMs}ms`);
+  stage.style.setProperty("--shatter", FAST ? "0ms" : `${MOTION.shatterMs}ms`);
   var session = null;
   var rev = 0;
   var busy = false;
   var toastTimer = 0;
+  var failToken = 0;
+  var failTimer = 0;
   var tileButtons = /* @__PURE__ */ new Map();
   var home = el("div", "home");
   var play = el("div", "play");
@@ -4387,6 +4433,7 @@
   var table = el("div", "table");
   var pieces = el("div", "pieces");
   var toast = el("div", "toast");
+  var trayHint = el("div", "tray-hint");
   var modal = el("div", "modal");
   var modalCard = el("div", "modal-card");
   modalCard.className = "modal-card";
@@ -4399,10 +4446,11 @@
   selectBtn.textContent = COPY.select;
   selectBtn.type = "button";
   toast.hidden = true;
+  trayHint.hidden = true;
   modal.hidden = true;
   play.hidden = true;
   stage.append(home, play);
-  play.append(topbar, pool, table, title, levelText, remainText, selectBtn, pieces, toast, modal);
+  play.append(topbar, pool, table, title, levelText, remainText, selectBtn, pieces, trayHint, toast, modal);
   modal.append(modalCard);
   modalCard.append(modalTitle, modalBody, modalActions);
   function el(tag, id) {
@@ -4488,6 +4536,7 @@
     applyChrome();
   }
   function renderHome() {
+    cancelFail();
     home.hidden = false;
     play.hidden = true;
     modal.hidden = true;
@@ -4517,6 +4566,7 @@
     bump();
   }
   function startLevel(id) {
+    cancelFail();
     session = new MatchSession(levelById(id));
     tileButtons.forEach((button) => button.remove());
     tileButtons.clear();
@@ -4584,55 +4634,166 @@
     tileButtons.set(id, button);
     return button;
   }
+  function readRect(button) {
+    return {
+      x: parseFloat(button.style.left) || 0,
+      y: parseFloat(button.style.top) || 0,
+      w: parseFloat(button.style.width) || 0,
+      h: parseFloat(button.style.height) || 0
+    };
+  }
+  function placeTile(button, rect, animate) {
+    button.classList.toggle("no-anim", !animate);
+    place(button, rect);
+    button.style.fontSize = `${Math.max(20, rect.w * 0.42)}px`;
+  }
+  function showTrayHint(text) {
+    trayHint.hidden = false;
+    trayHint.textContent = text;
+    bump();
+  }
+  function hideTrayHint() {
+    trayHint.hidden = true;
+  }
+  function cancelFail() {
+    failToken += 1;
+    window.clearTimeout(failTimer);
+    hideTrayHint();
+  }
   async function onTile(id) {
-    var _a;
     if (!session || busy || session.status !== "play" || !modal.hidden) return;
     if (!session.isFree(id)) return;
+    hideTrayHint();
     const poolBefore = session.getPool();
     const outcome = session.tap(id);
     if (outcome.kind === "reject") return;
     busy = true;
-    if (outcome.kind === "lose" && outcome.reason === "no-space") {
-      const button = tileButtons.get(id);
-      button == null ? void 0 : button.classList.add("shake");
-      await wait(FAST ? 0 : 240);
-      button == null ? void 0 : button.classList.remove("shake");
-      openModal("lose");
+    if (outcome.kind === "bounce") {
+      await lungeBack(id);
       busy = false;
       bump();
       return;
     }
-    await fly(id, poolBefore, outcome);
+    await landInTray(id, poolBefore, !!outcome.clearedIds);
     if (outcome.clearedIds) {
-      for (const cleared of outcome.clearedIds) (_a = tileButtons.get(cleared)) == null ? void 0 : _a.classList.add("clearing");
-      await wait(FAST ? 0 : 150);
+      await wait(paced(MOTION.pairHoldMs));
+      shatterTiles(outcome.clearedIds);
+      await wait(paced(MOTION.shatterMs));
     }
     renderBoard(false);
     if (outcome.kind === "win") openModal("win");
-    else if (outcome.kind === "lose") openModal("lose");
+    else if (outcome.kind === "lose") armStuckFail();
     busy = false;
+    bump();
   }
-  async function fly(id, poolBefore, outcome) {
-    const layout = computeLayout();
-    const button = tileButtons.get(id);
-    if (!button || !session) return;
-    let rect;
-    if (outcome.clearedIds) {
-      const partner = outcome.clearedIds[0];
-      const slot = poolBefore.indexOf(partner);
-      rect = layout.slots[Math.max(0, slot)];
-    } else {
-      rect = layout.slots[Math.min(3, poolBefore.length)];
+  async function landInTray(id, poolBefore, matching) {
+    const rects = landingSlots(poolBefore.length, matching);
+    const index = landingIndex(poolBefore.length);
+    for (let i = 0; i < poolBefore.length; i++) {
+      const button = tileButtons.get(poolBefore[i]);
+      if (!button) continue;
+      placeTile(button, rects[i], true);
     }
-    button.classList.add("fly");
-    button.classList.remove("no-anim");
-    place(button, rect);
-    button.style.fontSize = `${Math.max(20, rect.w * 0.42)}px`;
-    await wait(MOVE_MS + 20);
-    button.classList.remove("fly");
+    const incoming = tileButtons.get(id);
+    if (!incoming) {
+      await wait(paced(MOTION.flyMs));
+      return;
+    }
+    incoming.classList.add("fly");
+    placeTile(incoming, rects[index], true);
+    await wait(paced(MOTION.flyMs) + (FAST ? 0 : 30));
+    incoming.classList.remove("fly");
+  }
+  async function lungeBack(id) {
+    const button = tileButtons.get(id);
+    if (!button) return;
+    const from = readRect(button);
+    const tray = computeLayout().pool;
+    const toward = {
+      x: tray.x + (tray.w - from.w) / 2,
+      y: tray.y + tray.h + 6,
+      w: from.w,
+      h: from.h
+    };
+    button.style.transitionDuration = `${paced(MOTION.lungeMs)}ms`;
+    placeTile(button, toward, true);
+    await wait(paced(MOTION.lungeMs));
+    for (const slot of slots) slot.classList.add("flash");
+    showTrayHint(COPY.noSpaceHint);
+    await wait(paced(90));
+    button.style.transitionDuration = `${paced(MOTION.bounceMs)}ms`;
+    placeTile(button, from, true);
+    await wait(paced(MOTION.bounceMs));
+    button.style.transitionDuration = "";
+    for (const slot of slots) slot.classList.remove("flash");
+  }
+  function shatterTiles(ids) {
+    for (const id of ids) {
+      const button = tileButtons.get(id);
+      if (!button) continue;
+      const rect = readRect(button);
+      spawnShatter(rect);
+      button.classList.add("shattering");
+    }
+  }
+  function spawnShatter(rect) {
+    const flash = document.createElement("div");
+    flash.className = "shatter-flash";
+    place(flash, rect);
+    pieces.append(flash);
+    for (let i = 0; i < 3; i++) {
+      const crack = document.createElement("i");
+      crack.className = "crack";
+      crack.style.left = `${rect.x + rect.w * 0.18}px`;
+      crack.style.top = `${rect.y + rect.h * (0.28 + i * 0.22)}px`;
+      crack.style.width = `${rect.w * (0.55 + i % 2 * 0.2)}px`;
+      crack.style.transform = `rotate(${i === 1 ? -18 : 14 + i * 8}deg)`;
+      pieces.append(crack);
+    }
+    for (let i = 0; i < MOTION.fragmentCount; i++) {
+      const frag = document.createElement("i");
+      frag.className = "frag";
+      const fw = 14 + i % 4 * 6;
+      const fh = 10 + i % 3 * 6;
+      frag.style.left = `${rect.x + rect.w * (0.12 + i % 5 * 0.16)}px`;
+      frag.style.top = `${rect.y + rect.h * (0.12 + Math.floor(i / 5) * 0.24)}px`;
+      frag.style.width = `${fw}px`;
+      frag.style.height = `${fh}px`;
+      frag.style.background = MOTION.fragmentColors[i % MOTION.fragmentColors.length];
+      const angle = i / MOTION.fragmentCount * Math.PI * 2 + 0.4;
+      const dist = 54 + i % 5 * 22;
+      frag.style.setProperty("--dx", `${Math.cos(angle) * dist}px`);
+      frag.style.setProperty("--dy", `${Math.sin(angle) * dist}px`);
+      frag.style.setProperty("--rot", `${i * 41 - 70}deg`);
+      pieces.append(frag);
+    }
+    window.setTimeout(() => {
+      flash.remove();
+      pieces.querySelectorAll(".frag, .crack").forEach((node) => node.remove());
+    }, paced(MOTION.shatterMs) + 50);
+  }
+  function armStuckFail() {
+    const token = ++failToken;
+    for (const slot of slots) slot.classList.add("flash");
+    showTrayHint(COPY.stuckHint);
+    window.setTimeout(() => {
+      for (const slot of slots) slot.classList.remove("flash");
+    }, paced(280));
+    if (BUFFER_MS <= 0) {
+      hideTrayHint();
+      openModal("lose");
+      return;
+    }
+    failTimer = window.setTimeout(() => {
+      if (token !== failToken) return;
+      if (!session || session.status !== "lose" || !modal.hidden) return;
+      hideTrayHint();
+      openModal("lose");
+    }, BUFFER_MS);
   }
   function onUndo() {
     if (!session || busy || !modal.hidden) return;
+    cancelFail();
     if (!session.undo()) {
       showToast(COPY.undoEmpty);
       return;
@@ -4661,6 +4822,9 @@
   function openModal(kind) {
     if (!session && kind !== "leave") return;
     modal.hidden = false;
+    modal.classList.remove("shown");
+    if (FAST || kind === "leave") modal.classList.add("shown");
+    else requestAnimationFrame(() => modal.classList.add("shown"));
     modalBody.hidden = true;
     modalBody.textContent = "";
     modalActions.innerHTML = "";
@@ -4733,6 +4897,12 @@
     status: () => {
       var _a;
       return (_a = session == null ? void 0 : session.status) != null ? _a : "home";
+    },
+    debugPlay: (ids) => {
+      if (!session) return;
+      cancelFail();
+      for (const id of ids) session.tap(id);
+      renderBoard(false);
     }
   };
   window.__GAME__ = api;

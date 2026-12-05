@@ -98,11 +98,11 @@ export function solve(source: Sim, limit = 250000, matchFirst = true): SolveResu
         path.push(id);
         return true;
       }
+      if (outcome.kind === 'bounce' || outcome.kind === 'reject') continue;
       if (outcome.kind === 'lose') {
-        if (outcome.reason !== 'no-space') revertPlacement(work, id, outcome.clearedIds);
+        revertPlacement(work, id, outcome.clearedIds);
         continue;
       }
-      if (outcome.kind === 'reject') continue;
       path.push(id);
       if (dfs()) return true;
       path.pop();
@@ -114,7 +114,80 @@ export function solve(source: Sim, limit = 250000, matchFirst = true): SolveResu
   }
 }
 
-/** Search for a short line that ends in 「没有空位了」. Returns the taps, including the losing one. */
+/** Search for a line that ends by filling the tray with no remaining free pair. */
+export function findFullTrayChoice(
+  source: Sim,
+  limit = 80000,
+): { line: number[]; mismatch: number; matchId: number } | null {
+  const work = makeSim(source.tiles, source.types, source.removed, source.pool);
+  const path: number[] = [];
+  const seen = new Set<string>();
+  let nodes = 0;
+  let found: { line: number[]; mismatch: number; matchId: number } | null = null;
+
+  function key(): string {
+    let bits = '';
+    for (let i = 0; i < work.removed.length; i++) bits += work.removed[i] ? '1' : '0';
+    const types: string[] = [];
+    for (const id of work.pool) types.push(work.types[id]);
+    types.sort();
+    return bits + '|' + types.join(',');
+  }
+
+  function dfs(): boolean {
+    if (found || ++nodes > limit) return !!found;
+    const stateKey = key();
+    if (seen.has(stateKey)) return false;
+    seen.add(stateKey);
+    const free = freeIds(work);
+    if (work.pool.length >= 4) {
+      let mismatch = -1;
+      let matchId = -1;
+      for (const id of free) {
+        const type = work.types[id];
+        let matches = false;
+        for (const poolId of work.pool) {
+          if (work.types[poolId] === type) matches = true;
+        }
+        if (matches && matchId < 0) matchId = id;
+        if (!matches && mismatch < 0) mismatch = id;
+      }
+      if (mismatch >= 0 && matchId >= 0) {
+        found = { line: path.slice(), mismatch, matchId };
+        return true;
+      }
+    }
+    const moves = free.filter((id) => {
+      if (work.pool.length < 4) return true;
+      const type = work.types[id];
+      for (const poolId of work.pool) if (work.types[poolId] === type) return true;
+      return false;
+    });
+    moves.sort((a, b) => {
+      const aMatch = work.pool.some((poolId) => work.types[poolId] === work.types[a]);
+      const bMatch = work.pool.some((poolId) => work.types[poolId] === work.types[b]);
+      if (aMatch !== bMatch) return aMatch ? 1 : -1;
+      return a - b;
+    });
+    for (const id of moves) {
+      const outcome = applyTap(work, id);
+      if (outcome.kind !== 'move') {
+        if (outcome.kind === 'win' || outcome.kind === 'lose') revertPlacement(work, id, outcome.clearedIds);
+        continue;
+      }
+      path.push(id);
+      if (dfs()) return true;
+      path.pop();
+      revertPlacement(work, id, outcome.clearedIds);
+    }
+    return false;
+  }
+
+  dfs();
+  return found;
+}
+
+/** Search for a line that ends by filling the tray with no remaining free pair. The taps include the stuck placement. */
 export function findLosingLine(source: Sim, limit = 80000): number[] | null {
   const work = makeSim(source.tiles, source.types, source.removed, source.pool);
   const path: number[] = [];
@@ -152,19 +225,20 @@ export function findLosingLine(source: Sim, limit = 80000): number[] | null {
     seen.add(stateKey);
     const free = freeIds(work);
     const moves = free.filter((id) => {
-      const type = work.types[id];
       if (work.pool.length < 4) return true;
+      const type = work.types[id];
       for (const poolId of work.pool) if (work.types[poolId] === type) return true;
-      return true;
+      return false;
     });
     moves.sort((a, b) => danger(a) - danger(b));
     for (const id of moves) {
       const outcome = applyTap(work, id);
+      if (outcome.kind === 'bounce' || outcome.kind === 'reject') continue;
       path.push(id);
       if (outcome.kind === 'lose') return true;
       if (outcome.kind === 'move' && dfs()) return true;
       path.pop();
-      if (outcome.kind === 'move' || (outcome.kind === 'lose' && outcome.reason !== 'no-space') || outcome.kind === 'win') {
+      if (outcome.kind === 'move' || outcome.kind === 'win' || outcome.kind === 'lose') {
         revertPlacement(work, id, outcome.clearedIds);
       }
       if (outcome.kind === 'win') {
