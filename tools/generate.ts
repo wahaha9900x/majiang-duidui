@@ -4,7 +4,7 @@ import { BLUEPRINTS } from '../assets/scripts/core/blueprints';
 import { generateLevel } from '../assets/scripts/core/generate-level';
 import { auditSolution } from '../assets/scripts/core/sequence';
 import { makeSim } from '../assets/scripts/core/sim';
-import { proveUnlosable, solve } from '../assets/scripts/core/solver';
+import { solve } from '../assets/scripts/core/solver';
 import type { LevelData } from '../assets/scripts/core/types';
 
 const root = process.cwd();
@@ -26,16 +26,10 @@ for (const blueprint of BLUEPRINTS) {
     pool: [],
     solution: found.solution,
   });
-  let proof = '';
-  if (blueprint.palette.length <= 4) {
-    const proven = proveUnlosable(level.tiles, level.types.slice());
-    proof = proven.ok ? `穷举 ${proven.states} 个可达局面，不存在失败` : `穷举未完成：${proven.reason}`;
-    if (!proven.ok) throw new Error(`level ${level.id} unlosable proof failed: ${proven.reason}`);
-  }
   levels.push(level);
   const distinct = new Set(level.types).size;
   rows.push(
-    `| ${level.id} | ${level.title} | ${level.blurb} | ${distinct} | ${level.tiles.length} | ${level.maxPool} | ${found.nodes} | ${ms} | ${proof || '构造顺序 + 复盘 + 搜索'} |`,
+    `| ${level.id} | ${level.title} | ${level.blurb} | ${distinct} | ${level.tiles.length} | ${level.maxPool} | ${found.nodes} | ${ms} | 构造顺序 + 复盘 + 搜索 |`,
   );
   console.log(`level ${level.id} ${level.title} tiles=${level.tiles.length} maxPool=${level.maxPool} solverNodes=${found.nodes} ${ms}ms`);
 }
@@ -60,23 +54,23 @@ const doc = `# 关卡可解性
 
 ## 规则在证明里的含义
 
-- 只能点没有被上层牌压住的牌。两张牌的格子是 \`[列, 列+2) × [行, 行+2)\`，只有上层和它面积重叠才算压住。同层互不遮挡。
+- 一张牌能点，必须同时满足两件事：上面没有压住它，并且左边或右边至少有一边是空的。两张牌的格子是 \`[列, 列+2) × [行, 行+2)\`。上层和它面积重叠才算压住。同层左右紧挨着、把两边都挡住的牌不能点；只要有一边空着就可以点。
 - 点中的牌进入 4 格公共池。池里出现两张相同的牌，立刻消掉，空出格子。
-- 池子满了时，对得上的牌仍然可以点，会先落到临时的第 5 格再和原来的那张一起消掉。对不上的牌不会进池，只弹回，并提示「没有空位了」。只有刚放进第 4 张之后，桌上已经没有能对上的牌，才在停顿后失败，文案是「没有可以消除的了」。
+- 第 4 张如果能对上池里已有的牌，就落在第 4 格，停一下再碎掉，对局继续。第 4 张如果对不上，这一步就失败，提示「没有可以消除的了」。失败后不能再往池子里放牌。没有弹回，也没有第 5 格。构造出来的胜线在落定之后最多留下 3 张牌，这样才不会走进失败。
 
 ## 怎么构造一关
 
-1. 先只定位置和层，不分配牌面。每一张悬空的牌都必须压在某张更低的牌上，避免飘着的牌。
-2. 随机抽出一条点击顺序：每一步都只从「当前没被挡住」的牌里挑。所以这条顺序在遮挡规则下是合法的。
-3. 沿着这条顺序填牌面。每一步要么新开一种牌（池子 +1），要么收掉池里已有的一种（池子 -1）。池子达到这一关设定的上限（前两关是 2，第 3 到第 5 关是 3，后面是 4；任何时候不超过 4），或剩下的步数只够把池子收空时，强制收对。结束时池子必须是空的，每种牌的张数必须是偶数，并且关卡指定的每一种牌都至少用过一对。
-4. 把牌面按这条顺序贴回位置。按这条顺序去点，遮挡合法，池子从不超过 4，最后桌子和池子都空。因此这一关可解。
-5. \`auditSolution\` 不调用对局函数，再模拟一遍：每一步是否没被挡住、会不会塞进第 5 张对不上的牌、结束是否清空。
+1. 先只定位置和层，不分配牌面。每一张悬空的牌都必须压在某张更低的牌上，避免飘着的牌。位置蓝图这一轮没有改。
+2. 随机抽出一条点击顺序：每一步都只从「没被压住，并且左右至少空出一边」的牌里挑。所以这条顺序在新的点击规则下是合法的。
+3. 沿着这条顺序填牌面。每一步要么新开一种牌（池子 +1），要么收掉池里已有的一种（池子 -1）。池子达到这一关设定的上限（前两关是 2，其后是 3；落定后任何时候不超过 3），或剩下的步数只够把池子收空时，强制收对。结束时池子必须是空的，每种牌的张数必须是偶数，并且关卡指定的每一种牌都至少用过一对。
+4. 把牌面按这条顺序贴回位置。按这条顺序去点，点击合法，落定后的池子从不超过 3，最后桌子和池子都空。因此这一关可解。
+5. \`auditSolution\` 不调用对局函数，再模拟一遍：每一步是否没被压住、左右是否空出一边、会不会在池子已经满了之后再点、结束是否清空。
 6. 同一条顺序再用正式的 \`applyTap\` 走一遍，结果必须是过关。
 7. 另外用搜索从开局再找一条胜线（可以和构造顺序不同）并复盘。搜索失败的关卡不会写入。
 
-洗牌不重新摆位置，只重分配桌上剩余牌的牌面，沿一条新的合法点击顺序做同样的开对/收对，并立刻复盘。提示优先指出当前就能凑成的一对；没有这种对子时才沿胜线往下走。算不出、也没有可消的对子时，不乱指。
+洗牌不重新摆位置，只重分配桌上剩余牌的牌面，沿一条新的合法点击顺序做同样的开对/收对，并立刻复盘。提示只点能点的牌：优先指出当前就能凑成的一对；没有这种对子时才沿胜线往下走。算不出、也没有可消的对子时，不乱指。
 
-第 1 关只有 4 种牌。池子最多 4 张且两两不同，所以池子满了的时候，桌上任何一张牌都能对上池子里的某一种。这一关用穷举把所有可达局面都走了一遍。
+第 4 张对不上就会失败，所以第 1 关也可以走死。可解指的是存在一条清空的走法，不是怎么点都不会输。
 
 ## 各关
 
@@ -84,7 +78,7 @@ const doc = `# 关卡可解性
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 ${rows.join('\n')}
 
-构造解的最大池子一列必须小于等于 4。生成脚本如果做不到，就不会写出关卡文件。
+构造解的最大池子一列必须小于等于 3。第 4 格只在「这一张刚好能对上」时短暂用到，落定之后不会留下 4 张。生成脚本如果做不到，就不会写出关卡文件。
 `;
 
 writeFileSync(resolve(root, 'docs/solvability.md'), doc, 'utf8');

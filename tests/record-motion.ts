@@ -3,7 +3,7 @@ import { chromium, type Page } from 'playwright';
 import { LEVELS } from '../assets/scripts/data/levels';
 import { MOTION } from '../assets/scripts/core/motion';
 import { applyTap, makeSim } from '../assets/scripts/core/sim';
-import { findFullTrayChoice, findLosingLine } from '../assets/scripts/core/solver';
+import { findFourthSlotMatch, findLosingLine } from '../assets/scripts/core/solver';
 
 const OUT = '/opt/cursor/artifacts';
 mkdirSync(OUT, { recursive: true });
@@ -59,9 +59,9 @@ async function main(): Promise<void> {
   const pair = firstPair(1);
   const rich = LEVELS.find((level) => new Set(level.types).size >= 8);
   if (!rich) throw new Error('no rich level');
-  const choice = findFullTrayChoice(makeSim(rich.tiles, rich.types.slice()));
+  const fourth = findFourthSlotMatch(makeSim(rich.tiles, rich.types.slice()));
   const loss = findLosingLine(makeSim(rich.tiles, rich.types.slice()));
-  if (!choice || !loss) throw new Error('missing demo lines');
+  if (!fourth || !loss) throw new Error('missing demo lines');
 
   await clip('pair-clear', async (page) => {
     await page.goto(`file:///workspace/preview/index.html?debug=1&level=${pair.level}`);
@@ -76,26 +76,24 @@ async function main(): Promise<void> {
     await shot(page, 'pair-after');
   });
 
-  await clip('pair-fifth-slot', async (page) => {
+  await clip('fourth-slot-clear', async (page) => {
     await page.goto(`file:///workspace/preview/index.html?debug=1&level=${rich.id}`);
     await page.waitForSelector('.tile');
-    await jump(page, choice.line);
-    await page.locator(`.tile[data-id="${choice.matchId}"]`).click({ force: true });
-    await page.waitForTimeout(MOTION.flyMs + 90);
-    await shot(page, 'pair-fifth-hold');
-    await page.waitForTimeout(MOTION.pairHoldMs + MOTION.shatterMs + 160);
-    await shot(page, 'pair-fifth-after');
-  });
-
-  await clip('full-tray-bounce', async (page) => {
-    await page.goto(`file:///workspace/preview/index.html?debug=1&level=${rich.id}`);
-    await page.waitForSelector('.tile');
-    await jump(page, choice.line);
-    await page.locator(`.tile[data-id="${choice.mismatch}"]`).click({ force: true });
-    await page.waitForTimeout(MOTION.lungeMs + 40);
-    await shot(page, 'bounce-lunge');
-    await page.waitForTimeout(MOTION.bounceMs + 160);
-    await shot(page, 'bounce-back');
+    await jump(page, fourth.slice(0, -1));
+    await page.locator(`.tile[data-id="${fourth[fourth.length - 1]}"]`).click({ force: true });
+    await page.waitForTimeout(MOTION.flyMs + 80);
+    const aligned = await page.evaluate(() => {
+      const slots = [...document.querySelectorAll('.slot')].map((node) => node.getBoundingClientRect());
+      const tiles = [...document.querySelectorAll('.tile')].map((node) => node.getBoundingClientRect());
+      const inTray = tiles.filter((tile) => slots.some((slot) => Math.abs(tile.x - slot.x) < 8 && Math.abs(tile.y - slot.y) < 8));
+      return { slots: slots.length, inTray: inTray.length };
+    });
+    if (aligned.slots !== 4 || aligned.inTray !== 4) throw new Error('fourth-slot hold is not four tiles in four slots ' + JSON.stringify(aligned));
+    await shot(page, 'fourth-slot-hold');
+    await page.waitForTimeout(MOTION.pairHoldMs + 40);
+    await shot(page, 'fourth-slot-shatter');
+    await page.waitForTimeout(MOTION.shatterMs + 160);
+    await shot(page, 'fourth-slot-after');
   });
 
   await clip('stuck-dialog', async (page) => {
@@ -116,11 +114,20 @@ async function main(): Promise<void> {
     await page.locator(`.tile[data-id="${loss[loss.length - 1]}"]`).click({ force: true });
     await page.waitForTimeout(MOTION.flyMs + 400);
     await page.click('[data-action="undo"]');
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(400);
+    const undone = await page.evaluate(() => {
+      const game = (window as unknown as { __GAME__: { status: () => string; session: () => { getPool: () => number[] } | null } }).__GAME__;
+      return {
+        status: game.status(),
+        pool: game.session()?.getPool().length ?? -1,
+        modal: !document.querySelector('#modal')?.hasAttribute('hidden'),
+      };
+    });
+    if (undone.status !== 'play' || undone.pool !== 3 || undone.modal) throw new Error('undo did not cancel the fail ' + JSON.stringify(undone));
     await shot(page, 'stuck-undo');
   });
 
-  console.log('recorded', { pair, rich: rich.id, choice, lossLength: loss.length });
+  console.log('recorded', { pair, rich: rich.id, fourthLength: fourth.length, lossLength: loss.length });
 }
 
 main().catch((err) => {

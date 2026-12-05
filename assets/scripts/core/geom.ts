@@ -28,6 +28,58 @@ export function overlaps(a: { c: number; r: number }, b: { c: number; r: number 
   return a.c < b.c + 2 && b.c < a.c + 2 && a.r < b.r + 2 && b.r < a.r + 2;
 }
 
+/** Same-layer tiles that overlap the slot immediately left or right of each tile. */
+export interface SideIndex {
+  left: number[][];
+  right: number[][];
+}
+
+/**
+ * A side is blocked when a same-layer tile overlaps the 2×2 slot touching that side.
+ * Touching the outer edge does not count. Tiles on other layers never block a side.
+ */
+export function buildSides(tiles: readonly TileGeom[]): SideIndex {
+  let max = 0;
+  for (const tile of tiles) if (tile.id > max) max = tile.id;
+  const left: number[][] = [];
+  const right: number[][] = [];
+  for (let i = 0; i <= max; i++) {
+    left.push([]);
+    right.push([]);
+  }
+  for (const tile of tiles) {
+    const leftSlot = { c: tile.c - 2, r: tile.r };
+    const rightSlot = { c: tile.c + 2, r: tile.r };
+    for (const other of tiles) {
+      if (other.id === tile.id || other.layer !== tile.layer) continue;
+      if (overlaps(other, leftSlot)) left[tile.id].push(other.id);
+      if (overlaps(other, rightSlot)) right[tile.id].push(other.id);
+    }
+  }
+  return { left, right };
+}
+
+/** True when both side slots still contain a tile that `present` accepts. */
+export function bothSidesBlocked(sides: SideIndex, present: (id: number) => boolean, id: number): boolean {
+  let left = false;
+  let right = false;
+  const lefts = sides.left[id] || [];
+  const rights = sides.right[id] || [];
+  for (let i = 0; i < lefts.length; i++) {
+    if (present(lefts[i])) {
+      left = true;
+      break;
+    }
+  }
+  for (let i = 0; i < rights.length; i++) {
+    if (present(rights[i])) {
+      right = true;
+      break;
+    }
+  }
+  return left && right;
+}
+
 /** coverers[id] = tiles strictly above `id` whose rectangles overlap it. */
 export function buildCoverers(tiles: readonly TileGeom[]): number[][] {
   let max = 0;
@@ -53,9 +105,13 @@ export function assertSupported(tiles: readonly TileGeom[]): void {
   }
 }
 
-/** A click order that only takes a tile once nothing left in `tiles` still covers it. */
+/**
+ * A click order that only takes a tile once it is uncovered and at least one side is open.
+ * The leftmost remaining tile on a layer always has a free left side, so a normal stack can be cleared.
+ */
 export function randomUncoverOrder(tiles: readonly TileGeom[], rng: Rng): number[] {
   const coverers = buildCoverers(tiles);
+  const sides = buildSides(tiles);
   const remaining = new Set(tiles.map((tile) => tile.id));
   const order: number[] = [];
   while (remaining.size > 0) {
@@ -69,7 +125,9 @@ export function randomUncoverOrder(tiles: readonly TileGeom[], rng: Rng): number
           break;
         }
       }
-      if (!covered) free.push(id);
+      if (covered) continue;
+      if (bothSidesBlocked(sides, (other) => remaining.has(other), id)) continue;
+      free.push(id);
     }
     if (free.length === 0) throw new Error('no free tile — coverage cycle');
     const pick = free[Math.floor(rng() * free.length)];

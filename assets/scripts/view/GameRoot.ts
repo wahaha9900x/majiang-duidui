@@ -172,7 +172,8 @@ export class GameRoot extends Component {
     for (const item of draw) {
       const node = this.make('Tile' + item.id, this.tileRoot);
       this.place(node, item.rect);
-      this.paintTile(node, session.typeOf(item.id), item.rect.w, item.rect.h, session.isCoveredTile(item.id));
+      const look = !session.isOnBoard(item.id) ? 'free' : session.isCoveredTile(item.id) ? 'covered' : session.isSideLocked(item.id) ? 'locked' : 'free';
+      this.paintTile(node, session.typeOf(item.id), item.rect.w, item.rect.h, look);
       if (session.hintId === item.id) this.outline(node, color(THEME.hint), 6);
       this.tileNodes.set(item.id, node);
       if (session.isFree(item.id)) {
@@ -190,38 +191,12 @@ export class GameRoot extends Component {
     const poolBefore = session.getPool();
     const outcome = session.tap(id);
     if (outcome.kind === 'reject') return;
-    if (outcome.kind === 'bounce') {
-      void this.playBounce(id);
-      return;
-    }
     void this.playPlacement(id, poolBefore, outcome);
-  }
-
-  private async playBounce(id: number): Promise<void> {
-    this.busy = true;
-    const node = this.tileNodes.get(id);
-    if (node) {
-      const start = node.position.clone();
-      const layout = computeLayout(this.width, this.height);
-      const parentUi = this.tileRoot.getComponent(UITransform)!;
-      const tray = layout.pool;
-      const tx = tray.x + tray.w / 2 - parentUi.width / 2;
-      const ty = parentUi.height / 2 - (tray.y + tray.h + 6 + (node.getComponent(UITransform)?.height || 0) / 2);
-      const mid = new Vec3(tx, ty, 0);
-      await this.tweenPos(node, mid, MOTION.lungeMs);
-      this.nudgeSlots();
-      this.toast(COPY.noSpaceHint, 1.4);
-      await this.tweenPos(node, start, MOTION.bounceMs);
-    } else {
-      this.toast(COPY.noSpaceHint, 1.4);
-    }
-    this.busy = false;
   }
 
   private async playPlacement(id: number, poolBefore: number[], outcome: TapOutcome): Promise<void> {
     this.busy = true;
-    const matching = !!outcome.clearedIds;
-    const rects = landingSlots(poolBefore.length, matching, computeLayout(this.width, this.height));
+    const rects = landingSlots(computeLayout(this.width, this.height));
     const index = landingIndex(poolBefore.length);
     const moves: Promise<void>[] = [];
     for (let i = 0; i < poolBefore.length; i++) {
@@ -521,9 +496,11 @@ export class GameRoot extends Component {
     }
   }
 
-  private paintTile(node: Node, type: string, w: number, h: number, covered: boolean): void {
+  private paintTile(node: Node, type: string, w: number, h: number, look: 'free' | 'locked' | 'covered'): void {
     const face = faceById(type);
-    this.paint(node, color(covered ? '#E7E0D6' : THEME.cream), Math.max(8, w * 0.1), color(THEME.ink), 3);
+    const fill = look === 'free' ? THEME.cream : look === 'locked' ? '#D7CEC2' : '#E4D9CC';
+    const stroke = look === 'free' ? THEME.ink : '#8D7D6B';
+    this.paint(node, color(fill), Math.max(8, w * 0.1), color(stroke), look === 'free' ? 4 : 3);
     const stripe = this.make('Stripe', node);
     const stripeH = Math.max(8, h * 0.1);
     this.place(stripe, { x: 0, y: 0, w, h: stripeH });
@@ -555,6 +532,13 @@ export class GameRoot extends Component {
       h: h * 0.24,
     });
     corner.horizontalAlign = HorizontalAlign.RIGHT;
+    if (look !== 'free') {
+      const veil = this.make('Veil', node);
+      this.place(veil, { x: 0, y: 0, w, h });
+      this.paint(veil, color(look === 'covered' ? '#3A2718' : '#5C4630'), Math.max(8, w * 0.1));
+      const opacity = veil.addComponent(UIOpacity);
+      opacity.opacity = look === 'covered' ? 90 : 70;
+    }
   }
 
   private drawPips(node: Node, face: TileFace, w: number, h: number): void {

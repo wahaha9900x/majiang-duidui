@@ -7,7 +7,7 @@ export interface Blueprint {
   seed: number;
   /** Higher means pairs are closed sooner, so the stored solution keeps the pool emptier. */
   closeBias: number;
-  /** Stored solution is not allowed to grow the pool past this. Never above 4. */
+  /** Stored solution is not allowed to leave more than this many tiles in the tray. A settled tray of 4 is a loss, so this stays at most 3. */
   poolCap: number;
   palette: string[];
   cells: Array<{ c: number; r: number; layer: number }>;
@@ -84,7 +84,7 @@ export const BLUEPRINTS: readonly Blueprint[] = [
     difficulty: '进阶',
     seed: 606,
     closeBias: 0.45,
-    poolCap: 4,
+    poolCap: 3,
     palette: ['wan1', 'wan3', 'wan7', 'tong2', 'tong5', 'tong9', 'tiao1', 'tiao3', 'tiao6', 'zhong', 'fa', 'dong'],
     cells: cellsOf(
       gridLayer(6, 4, 0, 0, 0),
@@ -99,7 +99,7 @@ export const BLUEPRINTS: readonly Blueprint[] = [
     difficulty: '进阶',
     seed: 707,
     closeBias: 0.4,
-    poolCap: 4,
+    poolCap: 3,
     palette: ['wan1', 'wan4', 'wan8', 'tong1', 'tong4', 'tong8', 'tiao2', 'tiao5', 'tiao8', 'zhong', 'fa', 'bai', 'dong', 'nan'],
     cells: cellsOf(
       gridLayer(7, 4, 0, 0, 0),
@@ -114,7 +114,7 @@ export const BLUEPRINTS: readonly Blueprint[] = [
     difficulty: '困难',
     seed: 808,
     closeBias: 0.34,
-    poolCap: 4,
+    poolCap: 3,
     palette: ['wan2', 'wan5', 'wan9', 'tong2', 'tong6', 'tong9', 'tiao1', 'tiao4', 'tiao7', 'zhong', 'fa', 'bai', 'dong', 'nan', 'xi', 'bei'],
     cells: cellsOf(
       gridLayer(6, 5, 0, 0, 0),
@@ -129,7 +129,7 @@ export const BLUEPRINTS: readonly Blueprint[] = [
     difficulty: '困难',
     seed: 909,
     closeBias: 0.28,
-    poolCap: 4,
+    poolCap: 3,
     palette: ['wan1', 'wan3', 'wan6', 'wan9', 'tong1', 'tong3', 'tong7', 'tiao2', 'tiao5', 'tiao9', 'zhong', 'fa', 'bai', 'dong', 'nan', 'xi', 'bei', 'wan8'],
     cells: cellsOf(
       gridLayer(6, 5, 0, 0, 0),
@@ -145,7 +145,7 @@ export const BLUEPRINTS: readonly Blueprint[] = [
     difficulty: '挑战',
     seed: 1010,
     closeBias: 0.22,
-    poolCap: 4,
+    poolCap: 3,
     palette: ['wan1', 'wan2', 'wan5', 'wan7', 'wan9', 'tong1', 'tong3', 'tong5', 'tong8', 'tiao1', 'tiao3', 'tiao5', 'tiao8', 'zhong', 'fa', 'bai', 'dong', 'nan', 'xi', 'bei'],
     cells: cellsOf(
       gridLayer(7, 5, 0, 0, 0),

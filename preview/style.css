@@ -208,13 +208,32 @@ button { font-family: inherit; }
   box-shadow: 0 2px 0 #c9b18a;
 }
 
-.tile.covered { pointer-events: none; }
-.tile.covered .shell { filter: brightness(0.86); }
+.tile.free .shell {
+  box-shadow: 0 5px 0 #c9b18a, 0 0 0 3px #e3b15a;
+}
+
+.tile.covered,
+.tile.locked { pointer-events: none; }
+
+.tile.covered .shell { filter: brightness(0.78) saturate(0.7); }
 .tile.covered .shell::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: rgba(48, 30, 12, 0.12);
+  background: rgba(48, 30, 12, 0.28);
+}
+
+.tile.locked .shell {
+  background: #d7cec2;
+  border-color: #8d7d6b;
+  filter: saturate(0.35) brightness(0.9);
+  box-shadow: none;
+}
+.tile.locked .shell::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(90, 70, 40, 0.22);
 }
 
 .tile.in-pool { pointer-events: none; z-index: 6; }

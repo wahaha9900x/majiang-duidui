@@ -2,7 +2,7 @@ import { mkdirSync } from 'fs';
 import { chromium, type Page } from 'playwright';
 import { LEVELS } from '../assets/scripts/data/levels';
 import { makeSim } from '../assets/scripts/core/sim';
-import { findFullTrayChoice, findLosingLine } from '../assets/scripts/core/solver';
+import { findFourthSlotMatch, findLosingLine } from '../assets/scripts/core/solver';
 import { COPY } from '../assets/scripts/core/types';
 
 const OUT = '/opt/cursor/artifacts';
@@ -92,6 +92,9 @@ async function main(): Promise<void> {
   await shot(page, 'level-select');
 
   await openLevel(page, 1);
+  const tip = (await page.locator('#toast').innerText()).trim();
+  if (tip !== COPY.level1Tip) fail('level 1 tip [' + tip + ']');
+  await shot(page, 'level1-tip');
   const remain = (await page.locator('#remain-text').innerText()).trim();
   if (!/^剩余 \d+ 对$/.test(remain)) fail('remain copy ' + remain);
   if (remain !== '剩余 8 对') fail('level 1 should start at 8 pairs, got ' + remain);
@@ -100,6 +103,7 @@ async function main(): Promise<void> {
   if (slots !== 4) fail('pool slots ' + slots);
   const covered = page.locator('.tile.covered').first();
   if ((await covered.count()) > 0 && !(await covered.isDisabled())) fail('covered tile is tappable');
+  if ((await page.locator('.tile.free:not([disabled])').count()) < 1) fail('level 1 has no tappable tile');
   await shot(page, 'level1');
 
   for (const id of LEVELS[0].solution) await clickTile(page, id);
@@ -140,29 +144,29 @@ async function main(): Promise<void> {
   });
   if (poolAfter.pool !== 0 || poolAfter.board !== losingLevel.tiles.length) fail('restart did not restore the level');
 
-  const bounceLevel = LEVELS.find((level) => new Set(level.types).size >= 8) || LEVELS[LEVELS.length - 1];
-  const choice = findFullTrayChoice(makeSim(bounceLevel.tiles, bounceLevel.types.slice()), 120000);
-  if (!choice) fail('no full-tray mismatch example');
-  await page.goto(`file:///workspace/preview/index.html?fast=1&debug=1&level=${bounceLevel.id}`);
+  const matchLevel = LEVELS.find((level) => new Set(level.types).size >= 8) || LEVELS[LEVELS.length - 1];
+  const fourth = findFourthSlotMatch(makeSim(matchLevel.tiles, matchLevel.types.slice()), 120000);
+  if (!fourth) fail('no fourth-slot match on level ' + matchLevel.id);
+  await page.goto(`file:///workspace/preview/index.html?fast=1&debug=1&level=${matchLevel.id}`);
   await page.waitForSelector('.tile');
   await page.evaluate((ids) => {
     (window as unknown as { __GAME__: { debugPlay: (line: number[]) => void } }).__GAME__.debugPlay(ids);
-  }, choice.line);
-  await page.locator(`.tile[data-id="${choice.mismatch}"]`).click();
-  await page.waitForFunction(() => document.querySelector('#tray-hint')?.textContent === '没有空位了');
-  const afterBounce = await page.evaluate(() => {
-    const game = (window as unknown as { __GAME__: { status: () => string; session: () => { getPool: () => number[] } | null } }).__GAME__;
-    return { status: game.status(), pool: game.session()?.getPool().length ?? -1, modal: !document.querySelector('#modal')?.hasAttribute('hidden') };
-  });
-  if (afterBounce.status !== 'play' || afterBounce.pool !== 4 || afterBounce.modal) fail('bounce should keep the game going ' + JSON.stringify(afterBounce));
-  await clickTile(page, choice.matchId);
+  }, fourth.slice(0, -1));
+  await clickTile(page, fourth[fourth.length - 1]);
   const afterMatch = await page.evaluate(() => {
     const game = (window as unknown as { __GAME__: { status: () => string; session: () => { getPool: () => number[] } | null } }).__GAME__;
-    return { status: game.status(), pool: game.session()?.getPool().length ?? -1 };
+    return {
+      status: game.status(),
+      pool: game.session()?.getPool().length ?? -1,
+      slots: document.querySelectorAll('.slot').length,
+      modal: !document.querySelector('#modal')?.hasAttribute('hidden'),
+    };
   });
-  if (afterMatch.pool !== 3) fail('full-tray match did not clear to 3, pool=' + afterMatch.pool);
+  if (afterMatch.status !== 'play' || afterMatch.pool !== 2 || afterMatch.modal || afterMatch.slots !== 4) {
+    fail('fourth-slot match did not continue ' + JSON.stringify(afterMatch));
+  }
 
-  await page.goto(`file:///workspace/preview/index.html?fast=1&level=${bounceLevel.id}`);
+  await page.goto(`file:///workspace/preview/index.html?fast=1&level=${matchLevel.id}`);
   await page.waitForSelector('.tile');
   const offLine = await page.evaluate(() => {
     const game = (window as unknown as {
@@ -170,6 +174,7 @@ async function main(): Promise<void> {
         session: () => {
           level: { solution: number[] };
           isFree: (id: number) => boolean;
+          isOnBoard: (id: number) => boolean;
           tap: (id: number) => { kind: string };
           hint: () => number | null;
           typeOf: (id: number) => string;
@@ -179,28 +184,43 @@ async function main(): Promise<void> {
     }).__GAME__;
     const current = game.session();
     if (!current) return { ok: false, reason: 'no session' };
-    const first = current.level.solution[0];
-    const free: number[] = [];
-    for (let id = 0; id < current.level.solution.length; id++) if (current.isFree(id)) free.push(id);
-    let other = -1;
-    for (const id of free) {
-      if (id === first) continue;
-      const type = current.typeOf(id);
-      const copies = free.filter((otherId) => current.typeOf(otherId) === type).length;
-      if (copies >= 2) {
-        other = id;
+    const solution = current.level.solution;
+    const count = solution.length;
+    let deviated = false;
+    for (let step = 0; step < count && !deviated; step++) {
+      const free: number[] = [];
+      for (let id = 0; id < count; id++) if (current.isFree(id)) free.push(id);
+      let planned = -1;
+      for (const id of solution) if (current.isOnBoard(id)) { planned = id; break; }
+      let other = -1;
+      for (const id of free) {
+        if (id === planned) continue;
+        const type = current.typeOf(id);
+        const poolMatch = current.getPool().some((poolId) => current.typeOf(poolId) === type);
+        const copies = free.filter((otherId) => current.typeOf(otherId) === type).length;
+        if ((poolMatch || copies >= 2) && current.getPool().length < 3) {
+          other = id;
+          break;
+        }
+      }
+      if (other >= 0) {
+        const tapped = current.tap(other);
+        if (tapped.kind !== 'move' && tapped.kind !== 'win') return { ok: false, reason: 'off-line tap ' + tapped.kind };
+        deviated = true;
         break;
       }
+      if (planned < 0) break;
+      const stepped = current.tap(planned);
+      if (stepped.kind !== 'move') return { ok: false, reason: 'planned ' + stepped.kind };
     }
-    if (other < 0) return { ok: false, reason: 'no free pair off the canned first move' };
-    const tapped = current.tap(other);
-    if (tapped.kind === 'reject' || tapped.kind === 'bounce') return { ok: false, reason: 'off-line tap ' + tapped.kind };
+    if (!deviated) return { ok: false, reason: 'no legal pair off the canned line' };
     const hinted = current.hint();
     if (hinted === null) return { ok: false, reason: 'hint died off the line' };
+    if (!current.isFree(hinted)) return { ok: false, reason: 'hint chose a tile that cannot be tapped' };
     const type = current.typeOf(hinted);
     const poolMatch = current.getPool().some((id) => current.typeOf(id) === type);
     let freeCopies = 0;
-    for (let id = 0; id < current.level.solution.length; id++) if (current.isFree(id) && current.typeOf(id) === type) freeCopies++;
+    for (let id = 0; id < count; id++) if (current.isFree(id) && current.typeOf(id) === type) freeCopies++;
     return { ok: poolMatch || freeCopies >= 2, hinted, type, poolMatch, freeCopies };
   });
   if (!offLine.ok) fail('off-line hint ' + JSON.stringify(offLine));
@@ -261,6 +281,38 @@ async function main(): Promise<void> {
   await openLevel(page, 6);
   await shot(page, 'level6');
   await hintToWin(page, LEVELS[5].tiles.length + 2);
+
+  let showedRule = false;
+  for (const level of LEVELS) {
+    await openLevel(page, level.id);
+    if ((await page.locator('.tile.locked').count()) > 0 && (await page.locator('.tile.free').count()) > 0) {
+      const before = await page.evaluate(() => {
+        const game = (window as unknown as { __GAME__: { session: () => { getPool: () => number[] } | null } }).__GAME__;
+        return game.session()?.getPool().length ?? -1;
+      });
+      await page.locator('.tile.locked').first().click({ force: true });
+      const after = await page.evaluate(() => {
+        const game = (window as unknown as { __GAME__: { session: () => { getPool: () => number[] } | null; status: () => string } }).__GAME__;
+        return { pool: game.session()?.getPool().length ?? -1, status: game.status() };
+      });
+      if (before !== after.pool || after.status !== 'play') fail('side-locked tile accepted a tap ' + JSON.stringify(after));
+      const coveredCount = await page.locator('.tile.covered').count();
+      if (coveredCount > 0 && !(await page.locator('.tile.covered').first().isDisabled())) fail('covered tile stayed enabled');
+      await shot(page, 'click-rule');
+      showedRule = true;
+      break;
+    }
+  }
+  if (!showedRule) {
+    const wide = LEVELS[3];
+    await openLevel(page, wide.id);
+    for (const id of wide.solution) {
+      if ((await page.locator('.tile.locked').count()) > 0) break;
+      await clickTile(page, id);
+    }
+    if ((await page.locator('.tile.locked').count()) < 1) fail('no side-locked tile appeared');
+    await shot(page, 'click-rule');
+  }
 
   await browser.close();
   console.log('ui ok');

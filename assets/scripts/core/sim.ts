@@ -1,5 +1,5 @@
 import { SLOT_COUNT, type TapOutcome, type TileGeom } from './types';
-import { buildCoverers } from './geom';
+import { bothSidesBlocked, buildCoverers, buildSides, type SideIndex } from './geom';
 
 /**
  * Board model used by play, search, and shuffle.
@@ -10,6 +10,7 @@ export interface Sim {
   tiles: readonly TileGeom[];
   types: string[];
   coverers: number[][];
+  sides: SideIndex;
   removed: Uint8Array;
   pool: number[];
 }
@@ -20,6 +21,7 @@ export function makeSim(tiles: readonly TileGeom[], types: string[], removed?: U
     tiles,
     types,
     coverers: buildCoverers(tiles),
+    sides: buildSides(tiles),
     removed: nextRemoved,
     pool: pool ? pool.slice() : [],
   };
@@ -39,38 +41,38 @@ export function boardCount(sim: Sim): number {
   return count;
 }
 
+/** Both left and right still have a same-layer neighbor, so the tile cannot be tapped. */
+export function isBothSidesBlocked(sim: Sim, id: number): boolean {
+  return bothSidesBlocked(sim.sides, (other) => sim.removed[other] === 0, id);
+}
+
+/** Uncovered, still on the table, and at least one side is open. */
+export function isPlayable(sim: Sim, id: number): boolean {
+  return sim.removed[id] === 0 && !isCovered(sim, id) && !isBothSidesBlocked(sim, id);
+}
+
 export function freeIds(sim: Sim): number[] {
   const ids: number[] = [];
   for (const tile of sim.tiles) {
-    if (!sim.removed[tile.id] && !isCovered(sim, tile.id)) ids.push(tile.id);
+    if (isPlayable(sim, tile.id)) ids.push(tile.id);
   }
   return ids;
 }
 
-export function hasFreeMatch(sim: Sim): boolean {
-  const inPool = new Set<string>();
-  for (const id of sim.pool) inPool.add(sim.types[id]);
-  for (const tile of sim.tiles) {
-    if (sim.removed[tile.id]) continue;
-    if (isCovered(sim, tile.id)) continue;
-    if (inPool.has(sim.types[tile.id])) return true;
-  }
-  return false;
-}
-
 /**
  * Apply one tap.
- * - Covered / missing tiles are rejected and do not change the board.
- * - A non-matching tap when the pool is already full does not enter and is not a loss
- *   while some free tile can still pair. The view bounces that tile.
- * - A matching tap is legal even when the pool is full: the pair is removed and a slot frees.
- * - After a legal placement, a full pool with no free matching tile is a loss (stuck).
+ * - Missing, covered, or both-sides-blocked tiles are rejected.
+ * - A tap is refused once four unmatched tiles already sit in the tray.
+ * - A tile that matches one already in the tray clears that pair, including when it lands in the fourth slot.
+ * - Placing a fourth tile that matches nothing already in the tray is a loss. The table may still hold a partner.
  */
 export function applyTap(sim: Sim, id: number): TapOutcome {
   if (id < 0 || id >= sim.removed.length || sim.removed[id]) {
     return { kind: 'reject', reason: 'missing' };
   }
   if (isCovered(sim, id)) return { kind: 'reject', reason: 'covered' };
+  if (isBothSidesBlocked(sim, id)) return { kind: 'reject', reason: 'blocked' };
+  if (sim.pool.length >= SLOT_COUNT) return { kind: 'reject', reason: 'no-space' };
   const type = sim.types[id];
   let matchIdx = -1;
   for (let i = 0; i < sim.pool.length; i++) {
@@ -78,9 +80,6 @@ export function applyTap(sim: Sim, id: number): TapOutcome {
       matchIdx = i;
       break;
     }
-  }
-  if (matchIdx < 0 && sim.pool.length >= SLOT_COUNT) {
-    return { kind: 'bounce', reason: 'no-space', placedId: id };
   }
   sim.removed[id] = 1;
   let clearedIds: number[] | undefined;
@@ -95,7 +94,7 @@ export function applyTap(sim: Sim, id: number): TapOutcome {
     if (sim.pool.length === 0) return { kind: 'win', placedId: id, clearedIds };
     return { kind: 'lose', reason: 'stuck', placedId: id, clearedIds };
   }
-  if (sim.pool.length >= SLOT_COUNT && !hasFreeMatch(sim)) {
+  if (sim.pool.length >= SLOT_COUNT) {
     return { kind: 'lose', reason: 'stuck', placedId: id, clearedIds };
   }
   return { kind: 'move', placedId: id, clearedIds };

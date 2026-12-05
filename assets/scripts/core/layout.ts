@@ -1,4 +1,4 @@
-import { incomingSlotIndex, traySlotCount } from './motion';
+import { incomingSlotIndex } from './motion';
 import type { TileGeom } from './types';
 
 export interface PxRect {
@@ -96,26 +96,9 @@ export function computeLayout(width = DESIGN_W, height = DESIGN_H): UiLayout {
   return { width, height, topBar, title, levelText, remainText, selectBtn, pool, slots, table, buttons };
 }
 
-/**
- * Tray slots for a landing animation.
- * Four slots keep the normal layout. A fifth temporary slot squeezes the row
- * so the incoming match can sit beside the tile it pairs with, fully visible.
- */
-export function landingSlots(poolBefore: number, matching: boolean, layout = computeLayout()): PxRect[] {
-  const count = traySlotCount(poolBefore, matching);
-  if (count <= 4) return layout.slots;
-  const gap = 8;
-  const padX = 48;
-  const padY = 30;
-  const slotH = Math.min(layout.slots[0].h, layout.pool.h - padY * 2);
-  const inner = layout.pool.w - padX * 2;
-  const slotW = (inner - gap * (count - 1)) / count;
-  const total = slotW * count + gap * (count - 1);
-  const x0 = layout.pool.x + (layout.pool.w - total) / 2;
-  const y = layout.pool.y + (layout.pool.h - slotH) / 2;
-  const slots: PxRect[] = [];
-  for (let i = 0; i < count; i++) slots.push({ x: x0 + i * (slotW + gap), y, w: slotW, h: slotH });
-  return slots;
+/** The four tray slots. A matching fourth tile uses the last of these, then the pair clears. */
+export function landingSlots(layout = computeLayout()): PxRect[] {
+  return layout.slots;
 }
 
 export function landingIndex(poolBefore: number): number {

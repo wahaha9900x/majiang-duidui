@@ -4,10 +4,11 @@ import { BLUEPRINTS } from '../assets/scripts/core/blueprints';
 import { generateLevel } from '../assets/scripts/core/generate-level';
 import { gridLayer, mulberry32 } from '../assets/scripts/core/geom';
 import { computeLayout, landingSlots, layoutTiles } from '../assets/scripts/core/layout';
+import { incomingSlotIndex } from '../assets/scripts/core/motion';
 import { auditSolution } from '../assets/scripts/core/sequence';
 import { MatchSession } from '../assets/scripts/core/session';
-import { applyTap, makeSim } from '../assets/scripts/core/sim';
-import { findFullTrayChoice, findLosingLine, proveUnlosable, solve } from '../assets/scripts/core/solver';
+import { applyTap, isPlayable, makeSim } from '../assets/scripts/core/sim';
+import { findFourthSlotMatch, findLosingLine, solve } from '../assets/scripts/core/solver';
 import { COPY, SLOT_COUNT } from '../assets/scripts/core/types';
 import type { LevelData, TileGeom } from '../assets/scripts/core/types';
 import { LEVELS } from '../assets/scripts/data/levels';
@@ -42,11 +43,18 @@ function freshLevels(): LevelData[] {
   return BLUEPRINTS.map((blueprint) => generateLevel(blueprint));
 }
 
+function column(n: number): TileGeom[] {
+  return gridLayer(1, n, 0, 0, 0).map((cell, id) => ({ id, ...cell }));
+}
+
 function ruleFixtures(): void {
-  check(COPY.noSpaceHint === '没有空位了', 'full-tray hint copy');
   check(COPY.stuckHint === '没有可以消除的了', 'stuck hint copy');
   check(COPY.loseTitle === '没有可以消除的了', 'end dialog copy');
   check(COPY.restart === '重新开始', 'restart copy');
+  check(COPY.level1Tip === '没被盖住，左右空出一边，才能点', 'level 1 tip');
+  check(COPY.how1 === '只点没被盖住、左右空出一边的牌', 'home rule');
+  check(!JSON.stringify(COPY).includes('没有空位了'), 'bounce hint is gone');
+  check(!JSON.stringify(COPY).includes('点最上面、没被挡住的牌'), 'old tip is gone');
   check(SLOT_COUNT === 4, 'slot count');
 
   const cells = [
@@ -62,8 +70,8 @@ function ruleFixtures(): void {
   void types;
   void tiles;
 
-  // All free, two of each, pair clears.
-  const flat: TileGeom[] = gridLayer(4, 1, 0, 0, 0).map((cell, id) => ({ id, ...cell }));
+  // A column keeps every side open, so the tray tests are not mixed up with the click rule.
+  const flat: TileGeom[] = column(4);
   const flatTypes = ['A', 'A', 'B', 'B'];
   const sim = makeSim(flat, flatTypes);
   check(applyTap(sim, 0).kind === 'move', 'first A enters pool');
@@ -75,7 +83,7 @@ function ruleFixtures(): void {
   check(applyTap(sim, 3).kind === 'win', 'last pair wins');
 
   // A, B, then A leaves B.
-  const row: TileGeom[] = gridLayer(4, 1, 0, 0, 0).map((cell, id) => ({ id, ...cell }));
+  const row: TileGeom[] = column(4);
   const rowTypes = ['A', 'B', 'A', 'B'];
   const sim2 = makeSim(row, rowTypes);
   applyTap(sim2, 0);
@@ -84,65 +92,52 @@ function ruleFixtures(): void {
   applyTap(sim2, 2);
   check(sim2.pool.map((id) => rowTypes[id]).join('') === 'B', 'pair A cleared, B remains');
 
-  // Full pool, matching tile still playable.
-  const wide: TileGeom[] = gridLayer(6, 1, 0, 0, 0).map((cell, id) => ({ id, ...cell }));
-  const wideTypes = ['A', 'B', 'C', 'D', 'A', 'E'];
+  // The fourth tile matches one already in the tray: it clears in that slot and play continues.
+  const wide: TileGeom[] = column(6);
+  const wideTypes = ['A', 'B', 'C', 'A', 'D', 'E'];
   const sim3 = makeSim(wide, wideTypes);
-  for (const id of [0, 1, 2, 3]) check(applyTap(sim3, id).kind === 'move', 'fill four unique');
-  check(sim3.pool.length === 4, 'pool full');
-  const matched = applyTap(sim3, 4);
-  check(matched.kind === 'move', 'matching tile is legal on a full pool');
-  check(sim3.pool.length === 3, 'pair cleared down to 3');
-  check(!sim3.pool.includes(4), 'new A did not stay');
+  for (const id of [0, 1, 2]) check(applyTap(sim3, id).kind === 'move', 'three unmatched tiles');
+  check(sim3.pool.length === 3, 'three slots filled');
+  check(incomingSlotIndex(3) === 3, 'matching fourth tile uses the fourth slot');
+  const matched = applyTap(sim3, 3);
+  check(matched.kind === 'move' && !!matched.clearedIds, 'fourth tile clears the pair');
+  check(sim3.pool.length === 2, 'pair cleared down to 2');
+  check(sim3.pool.map((id) => wideTypes[id]).join('') === 'BC', 'A left the tray');
+  check(applyTap(sim3, 4).kind === 'move', 'play continues after the fourth-slot clear');
 
-  const simFull = makeSim(wide, wideTypes.slice());
-  for (const id of [0, 1, 2, 3]) check(applyTap(simFull, id).kind === 'move', 'fill pool before a mismatch');
-  check(simFull.pool.length === 4, 'pool is full with a match still on the table');
-  const five = applyTap(simFull, 5);
-  check(five.kind === 'bounce' && five.reason === 'no-space', 'fifth unique bounces');
-  check(simFull.pool.length === 4, 'bounced tile stayed out of the pool');
-  check(simFull.removed[5] === 0, 'bounced tile stayed on the table');
-  const still = applyTap(simFull, 4);
-  check(still.kind === 'move' && still.clearedIds, 'match still clears a full tray');
-  check(simFull.pool.length === 3, 'pair left three tiles');
+  // The fourth unmatched tile fails. A later tap cannot enter, match, or bounce.
+  const simFull = makeSim(wide, ['A', 'B', 'C', 'D', 'A', 'E']);
+  for (const id of [0, 1, 2]) check(applyTap(simFull, id).kind === 'move', 'fill three before the miss');
+  const stuck = applyTap(simFull, 3);
+  check(stuck.kind === 'lose' && stuck.reason === 'stuck', 'fourth unmatched tile is a loss');
+  check(simFull.pool.length === 4, 'the fourth tile did enter');
+  check(simFull.pool.includes(3), 'unmatched tile sits in the tray');
+  const blocked = applyTap(simFull, 4);
+  check(blocked.kind === 'reject' && blocked.reason === 'no-space', 'full tray refuses another tap');
+  check(simFull.pool.length === 4, 'refused tile stayed out of the pool');
+  check(simFull.removed[4] === 0, 'refused tile stayed on the table');
+  const sessionStuck = new MatchSession({
+    id: 97,
+    title: '满',
+    blurb: '',
+    tiles: wide,
+    types: ['A', 'B', 'C', 'D', 'A', 'E'],
+    solution: [0, 4, 1, 2, 3, 5],
+    maxPool: 2,
+  });
+  for (const id of [0, 1, 2]) sessionStuck.tap(id);
+  const failed = sessionStuck.tap(3);
+  check(failed.kind === 'lose' && sessionStuck.status === 'lose', 'session records the stuck tray');
+  check(sessionStuck.canUndo(), 'undo stays available before the dialog');
+  check(sessionStuck.tap(4).kind === 'reject', 'session refuses a tap during the stuck tray');
+  check(sessionStuck.getPool().length === 4, 'stuck tray still holds four');
+  check(sessionStuck.undo() && sessionStuck.status === 'play', 'undo cancels the stuck fail');
+  check(sessionStuck.getPool().length === 3, 'undo lifted the fourth tile');
+  sessionStuck.tap(3);
+  sessionStuck.lockEnd();
+  check(!sessionStuck.canUndo(), 'dialog locks undo');
 
-  // Covered tile cannot be tapped. Stuck when the pool is full and partners are buried.
-  const buriedCells = [
-    ...gridLayer(4, 1, 0, 0, 0),
-    ...gridLayer(2, 1, 1, 0, 1),
-  ];
-  const buried: TileGeom[] = buriedCells.map((cell, id) => ({ id, ...cell }));
-  // bottoms 0..3 types A B C D, tops 4 and 5 types E E. Tops cover A and B (and the seam).
-  // Add two more free tiles that we will put in the pool: need 4 pool types whose partners are buried.
-  // Simpler stuck fixture: 4 free unique tiles whose partners sit under a lid of a fifth type.
-  const stackCells = [
-    ...gridLayer(4, 1, 0, 2, 0), // bottoms A B C D partners, ids 0-3, covered if a lid overlaps
-    ...gridLayer(3, 1, 1, 1, 1), // lid of 3 tiles
-    ...gridLayer(4, 1, 0, 0, 0), // four free tiles in front, not covered
-  ];
-  void stackCells;
-  void buried;
-
-  const manual: TileGeom[] = [
-    { id: 0, c: 0, r: 0, layer: 0 },
-    { id: 1, c: 2, r: 0, layer: 0 },
-    { id: 2, c: 4, r: 0, layer: 0 },
-    { id: 3, c: 6, r: 0, layer: 0 },
-    { id: 4, c: 1, r: 1, layer: 1 },
-    { id: 5, c: 5, r: 1, layer: 1 },
-    { id: 6, c: 0, r: 4, layer: 0 },
-    { id: 7, c: 2, r: 4, layer: 0 },
-    { id: 8, c: 4, r: 4, layer: 0 },
-    { id: 9, c: 6, r: 4, layer: 0 },
-  ];
-  // 0 and 1 covered by 4. 2 and 3 covered by 5. 6-9 are free (r=4 does not overlap r=0 or r=1).
-  const manualTypes = ['A', 'B', 'C', 'D', 'E', 'E', 'A', 'B', 'C', 'D'];
-  const sim4 = makeSim(manual, manualTypes);
-  check(applyTap(sim4, 0).kind === 'reject', 'covered tile rejected');
-  for (const id of [6, 7, 8]) check(applyTap(sim4, id).kind === 'move', 'free open');
-  const fourth = applyTap(sim4, 9);
-  check(fourth.kind === 'lose' && fourth.reason === 'stuck', 'full pool and no free match is a loss');
-  check(sim4.pool.length === 4, 'fourth tile did enter before the stuck check');
+  sideRule();
 
   // Undo restores a tap and a shuffle.
   const level = LEVELS[0];
@@ -155,13 +150,56 @@ function ruleFixtures(): void {
   check(!session.undo(), 'empty undo');
   const before = level.types.join(',');
   check(session.shuffle(), 'shuffle');
-  const after = manualTypes && session.winningLine();
+  const after = session.winningLine();
   check(!!after && after.length === level.tiles.length, 'shuffle publishes a full line');
   audit(level, after!, level.tiles.map((tile) => session.typeOf(tile.id)));
   check(session.undo(), 'undo shuffle');
   const restored = level.tiles.map((tile) => session.typeOf(tile.id)).join(',');
   check(restored === before, 'undo restored faces');
-  void manualTypes;
+}
+
+function sideRule(): void {
+  const line: TileGeom[] = gridLayer(4, 1, 0, 0, 0).map((cell, id) => ({ id, ...cell }));
+  const lineTypes = ['A', 'B', 'B', 'A'];
+  const sim = makeSim(line, lineTypes);
+  check(isPlayable(sim, 0) && isPlayable(sim, 3), 'end tiles are tappable');
+  check(!isPlayable(sim, 1) && !isPlayable(sim, 2), 'middle tiles are locked');
+  const blocked = applyTap(sim, 1);
+  check(blocked.kind === 'reject' && blocked.reason === 'blocked', 'both-sides tile is rejected');
+  check(sim.removed[1] === 0 && sim.pool.length === 0, 'rejected tile did not move');
+  check(applyTap(sim, 0).kind === 'move', 'open left side can be tapped');
+  check(isPlayable(sim, 1), 'removing the left neighbor opens the next tile');
+  check(!isPlayable(sim, 2), 'the far middle stays locked');
+
+  const stack: TileGeom[] = [
+    { id: 0, c: 0, r: 0, layer: 0 },
+    { id: 1, c: 0, r: 0, layer: 1 },
+  ];
+  const covered = makeSim(stack, ['A', 'A']);
+  const buriedTap = applyTap(covered, 0);
+  check(buriedTap.kind === 'reject' && buriedTap.reason === 'covered', 'covered tile is rejected');
+  check(isPlayable(covered, 1), 'a lone tile on top is tappable');
+  check(applyTap(covered, 1).kind === 'move', 'top tile enters the tray');
+
+  const session = new MatchSession({
+    id: 96,
+    title: '边',
+    blurb: '',
+    tiles: line,
+    types: lineTypes,
+    solution: [0, 3, 1, 2],
+    maxPool: 2,
+  });
+  check(session.isSideLocked(1) && session.isSideLocked(2), 'session marks both-sides tiles');
+  check(!session.isFree(1), 'locked tile is not free');
+  const before = session.hint();
+  check(before === 0 || before === 3, 'opening hint stays on an open side, got ' + before);
+  session.tap(0);
+  const hinted = session.hint();
+  check(hinted === 3, 'hint uses the open side, got ' + hinted);
+  check(session.isFree(hinted!), 'hinted tile is tappable');
+  check(session.isSideLocked(2), 'the far tile stays locked');
+  check(hinted !== 2, 'hint does not choose the locked tile');
 }
 
 function shippedLevels(): void {
@@ -169,7 +207,7 @@ function shippedLevels(): void {
   const again = freshLevels();
   check(JSON.stringify(again) === JSON.stringify(LEVELS), 'shipped levels match the generator');
   for (const level of LEVELS) {
-    check(level.maxPool <= SLOT_COUNT, `level ${level.id} max pool`);
+    check(level.maxPool <= 3, `level ${level.id} settled pool ${level.maxPool}`);
     audit(level, level.solution);
     playLine(level, level.solution);
     const session = new MatchSession(level);
@@ -226,22 +264,10 @@ function snapshot(session: MatchSession) {
 }
 
 function lossesAndTutorial(): void {
-  const tutorial = LEVELS[0];
-  const proof = proveUnlosable(tutorial.tiles, tutorial.types.slice());
-  check(proof.ok, 'tutorial is unlosable: ' + proof.reason);
   for (const level of LEVELS) {
-    const distinct = new Set(level.types).size;
-    if (distinct <= 4) {
-      const session = new MatchSession(level);
-      const loss = findLosingLine(snapshot(session), 20000);
-      check(loss === null, `level ${level.id} should not have a short losing line`);
-      continue;
-    }
-    const choice = findFullTrayChoice(makeSim(level.tiles, level.types.slice()), 100000);
-    if (distinct >= 8) check(choice !== null, `level ${level.id} should have a full tray with a match left`);
     const session = new MatchSession(level);
-    const loss = findLosingLine(snapshot(session), 100000);
-    check(loss !== null, `level ${level.id} should be losable by a stuck tray`);
+    const loss = findLosingLine(snapshot(session), 120000);
+    check(loss !== null, `level ${level.id} should be losable by a fourth unmatched tile`);
     const sim = makeSim(level.tiles, level.types.slice());
     for (let i = 0; i < loss!.length; i++) {
       const outcome = applyTap(sim, loss![i]);
@@ -300,7 +326,7 @@ function solverAgreesOnSmallBoards(): void {
 }
 
 function pairsAndHintOffLine(): void {
-  const tiles: TileGeom[] = [0, 2, 4, 6].map((c, id) => ({ id, c, r: 0, layer: 0 }));
+  const tiles: TileGeom[] = [0, 4, 8, 12].map((c, id) => ({ id, c, r: 0, layer: 0 }));
   const level: LevelData = {
     id: 99,
     title: '试',
@@ -347,13 +373,23 @@ function tapTargets(): void {
   for (const button of layout.buttons) {
     check(button.rect.h >= 120 && button.rect.w >= 160, 'bottom button size');
   }
-  const pool = layout.pool;
-  const fifth = landingSlots(4, true, layout);
-  check(fifth.length === 5, 'temporary fifth slot');
-  for (const slot of fifth) {
-    check(slot.x >= pool.x + 24 && slot.x + slot.w <= pool.x + pool.w - 24, 'fifth row stays inside the tray horizontally');
-    check(slot.y >= pool.y + 12 && slot.y + slot.h <= pool.y + pool.h - 12, 'fifth row stays inside the tray vertically');
-    check(slot.w >= 90 && slot.h >= 120, 'fifth-slot tiles stay readable');
+  const slots = landingSlots(layout);
+  check(slots.length === 4, 'tray has four slots');
+  check(slots.every((slot, index) => slot.x === layout.slots[index].x && slot.w === layout.slots[index].w), 'landing uses the normal four slots');
+  const rich = LEVELS.find((level) => new Set(level.types).size >= 8) || LEVELS[LEVELS.length - 1];
+  const fourth = findFourthSlotMatch(makeSim(rich.tiles, rich.types.slice()), 120000);
+  check(fourth !== null, `level ${rich.id} has a fourth-slot match`);
+  if (fourth) {
+    const sim = makeSim(rich.tiles, rich.types.slice());
+    for (let i = 0; i < fourth.length; i++) {
+      const before = sim.pool.length;
+      const outcome = applyTap(sim, fourth[i]);
+      if (i === fourth.length - 1) {
+        check(before === 3, 'match starts from three tiles');
+        check(outcome.kind === 'move' && !!outcome.clearedIds, 'fourth-slot match clears');
+        check(sim.pool.length === 2, 'clear frees two slots down to two tiles');
+      } else check(outcome.kind === 'move', `fourth-slot line broke ${outcome.kind}`);
+    }
   }
 }
 

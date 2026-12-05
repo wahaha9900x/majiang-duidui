@@ -82,7 +82,7 @@ function showToast(text: string): void {
   window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => {
     toast.hidden = true;
-  }, FAST ? 400 : 1600);
+  }, FAST ? 2000 : 2200);
   bump();
 }
 
@@ -218,6 +218,7 @@ function renderBoard(animate: boolean): void {
     button.classList.toggle('in-pool', inPool >= 0);
     button.classList.toggle('free', session.isFree(tile.id));
     button.classList.toggle('covered', session.isCoveredTile(tile.id));
+    button.classList.toggle('locked', session.isSideLocked(tile.id));
     button.classList.toggle('hint', session.hintId === tile.id);
     button.disabled = !session.isFree(tile.id);
     button.style.zIndex = inPool >= 0 ? '6' : String(10 + (byId.get(tile.id)?.layer || 0));
@@ -295,13 +296,7 @@ async function onTile(id: number): Promise<void> {
   const outcome = session.tap(id);
   if (outcome.kind === 'reject') return;
   busy = true;
-  if (outcome.kind === 'bounce') {
-    await lungeBack(id);
-    busy = false;
-    bump();
-    return;
-  }
-  await landInTray(id, poolBefore, !!outcome.clearedIds);
+  await landInTray(id, poolBefore);
   if (outcome.clearedIds) {
     await wait(paced(MOTION.pairHoldMs));
     shatterTiles(outcome.clearedIds);
@@ -314,8 +309,8 @@ async function onTile(id: number): Promise<void> {
   bump();
 }
 
-async function landInTray(id: number, poolBefore: number[], matching: boolean): Promise<void> {
-  const rects = landingSlots(poolBefore.length, matching);
+async function landInTray(id: number, poolBefore: number[]): Promise<void> {
+  const rects = landingSlots();
   const index = landingIndex(poolBefore.length);
   for (let i = 0; i < poolBefore.length; i++) {
     const button = tileButtons.get(poolBefore[i]);
@@ -331,30 +326,6 @@ async function landInTray(id: number, poolBefore: number[], matching: boolean): 
   placeTile(incoming, rects[index], true);
   await wait(paced(MOTION.flyMs) + (FAST ? 0 : 30));
   incoming.classList.remove('fly');
-}
-
-async function lungeBack(id: number): Promise<void> {
-  const button = tileButtons.get(id);
-  if (!button) return;
-  const from = readRect(button);
-  const tray = computeLayout().pool;
-  const toward: PxRect = {
-    x: tray.x + (tray.w - from.w) / 2,
-    y: tray.y + tray.h + 6,
-    w: from.w,
-    h: from.h,
-  };
-  button.style.transitionDuration = `${paced(MOTION.lungeMs)}ms`;
-  placeTile(button, toward, true);
-  await wait(paced(MOTION.lungeMs));
-  for (const slot of slots) slot.classList.add('flash');
-  showTrayHint(COPY.noSpaceHint);
-  await wait(paced(90));
-  button.style.transitionDuration = `${paced(MOTION.bounceMs)}ms`;
-  placeTile(button, from, true);
-  await wait(paced(MOTION.bounceMs));
-  button.style.transitionDuration = '';
-  for (const slot of slots) slot.classList.remove('flash');
 }
 
 function shatterTiles(ids: number[]): void {

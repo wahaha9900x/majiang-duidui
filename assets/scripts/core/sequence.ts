@@ -1,4 +1,4 @@
-import { buildCoverers, randomUncoverOrder } from './geom';
+import { bothSidesBlocked, buildCoverers, buildSides, randomUncoverOrder } from './geom';
 import type { Rng } from './geom';
 import { SLOT_COUNT } from './types';
 import type { TileGeom } from './types';
@@ -7,10 +7,12 @@ import type { TileGeom } from './types';
  * Build a type sequence of length n that a 4-slot pair pool can clear.
  *
  * Each step either opens a type (first tile of a pair, pool grows by 1)
- * or closes one (second tile, pool shrinks by 1). The pool never exceeds
- * SLOT_COUNT, ends empty, and every palette type is used an even number of times.
- * Playing this sequence is therefore a win. That is the solvability proof for a level
- * once the sequence is zipped with a coverage-legal click order.
+ * or closes one (second tile, pool shrinks by 1). The settled pool never exceeds
+ * 3, ends empty, and every palette type is used an even number of times.
+ * Playing this sequence is therefore a win. A settled tray of 4 is already a loss,
+ * so the pool is not allowed to grow past 3. The fourth slot is only the landing
+ * place of a tile that matches one already there. That is the solvability proof
+ * for a level once the sequence is zipped with a click order that respects covers and open sides.
  */
 export function buildTypeSequence(
   n: number,
@@ -35,7 +37,7 @@ export function buildTypeSequence(
     const poolSize = pool.length;
     const fresh = palette.filter((type) => !pool.includes(type) && (count.get(type) || 0) === 0);
     const openable = palette.filter((type) => !pool.includes(type));
-    const cap = Math.max(1, Math.min(SLOT_COUNT, poolCap));
+    const cap = Math.max(1, Math.min(SLOT_COUNT - 1, poolCap));
     const mustClose = poolSize >= cap || slotsLeft === poolSize;
     const canOpen = poolSize < cap && slotsLeft >= poolSize + 2;
     // Tiles still required to empty the pool and give every unused type a pair.
@@ -108,12 +110,13 @@ export function assignSolvable(
   assertPoolParity(counts, poolTypes);
 
   const pool = poolTypes.slice();
+  const settledCap = SLOT_COUNT - 1;
   const assigned = new Map<number, string>();
   for (let step = 0; step < order.length; step++) {
     const slotsLeft = order.length - step;
     const poolSize = pool.length;
-    const mustClose = poolSize >= SLOT_COUNT || slotsLeft === poolSize;
-    const canOpen = poolSize < SLOT_COUNT && slotsLeft >= poolSize + 2;
+    const mustClose = poolSize >= settledCap || slotsLeft === poolSize;
+    const canOpen = poolSize < settledCap && slotsLeft >= poolSize + 2;
     const closable = pool.filter((type) => (counts.get(type) || 0) > 0);
     const openable: string[] = [];
     for (const [type, count] of counts) {
@@ -156,7 +159,7 @@ function assertPoolParity(counts: Map<string, number>, poolTypes: readonly strin
 
 /**
  * Independent checker. It does not call applyTap.
- * Replays a claimed solution and rejects covered taps, a 5th unmatched tile, or a non-empty end.
+ * Replays a claimed solution and rejects covered taps, side-locked taps, a tap into an already full tray, or a non-empty end.
  */
 export function auditSolution(args: {
   tiles: readonly TileGeom[];
@@ -168,6 +171,7 @@ export function auditSolution(args: {
   const removed = args.removed.slice();
   const pool = args.pool.slice();
   const coverers = buildCoverers(args.tiles);
+  const sides = buildSides(args.tiles);
   let maxPool = pool.length;
   const seen = new Set<number>();
   let board = 0;
@@ -183,6 +187,12 @@ export function auditSolution(args: {
     for (let i = 0; i < above.length; i++) {
       if (!removed[above[i]]) throw new Error(`tile ${id} is still covered by ${above[i]}`);
     }
+    if (bothSidesBlocked(sides, (other) => !removed[other], id)) {
+      throw new Error(`tile ${id} is blocked on both sides`);
+    }
+    if (pool.length >= SLOT_COUNT) {
+      throw new Error('solution would tap while the tray is already full at ' + id);
+    }
     const type = args.types[id];
     let match = -1;
     for (let i = 0; i < pool.length; i++) {
@@ -190,9 +200,6 @@ export function auditSolution(args: {
         match = i;
         break;
       }
-    }
-    if (match < 0 && pool.length >= SLOT_COUNT) {
-      throw new Error('solution would place a 5th unmatched tile at ' + id);
     }
     if (match >= 0) pool.splice(match, 1);
     else pool.push(id);

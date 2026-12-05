@@ -110,16 +110,16 @@
       ],
       "types": [
         "tong1",
-        "wan2",
         "tong2",
         "wan2",
         "wan2",
         "wan2",
-        "wan1",
+        "wan2",
         "wan2",
         "wan1",
-        "tong2",
         "tong1",
+        "wan1",
+        "tong2",
         "wan2",
         "wan2",
         "wan2",
@@ -132,15 +132,15 @@
         12,
         0,
         14,
-        10,
+        8,
         11,
         13,
-        2,
+        1,
+        10,
+        7,
         9,
         6,
-        8,
-        7,
-        1,
+        2,
         5,
         4
       ],
@@ -297,56 +297,56 @@
         }
       ],
       "types": [
+        "tong2",
+        "tong2",
+        "tong2",
         "tong3",
-        "tong2",
-        "tong2",
-        "tong2",
-        "tong1",
-        "tong1",
+        "tong3",
         "wan3",
-        "tong3",
-        "tong3",
         "tong1",
         "wan2",
+        "tong2",
+        "tong1",
         "wan2",
         "wan1",
         "wan1",
         "tong3",
+        "tong1",
         "tong2",
-        "tong2",
+        "tong3",
         "tong1",
         "wan3",
-        "tong3",
+        "tong1",
         "tong3",
         "tong1",
         "tong2",
-        "tong1"
+        "tong3"
       ],
       "solution": [
         9,
         21,
         17,
-        4,
         14,
-        19,
-        16,
-        2,
-        22,
-        15,
+        4,
         20,
+        15,
         0,
-        7,
+        22,
         8,
+        23,
         3,
+        16,
+        13,
+        2,
         1,
         18,
-        6,
-        23,
-        12,
         5,
+        19,
+        12,
+        6,
+        10,
         11,
-        13,
-        10
+        7
       ],
       "maxPool": 2
     },
@@ -554,67 +554,67 @@
         "zhong",
         "zhong",
         "wan2",
+        "zhong",
         "tiao2",
         "tiao2",
+        "wan1",
+        "tiao2",
+        "tong5",
+        "wan2",
+        "tiao2",
+        "wan2",
+        "tong2",
         "zhong",
         "wan1",
         "tiao2",
-        "tiao2",
-        "wan2",
-        "wan2",
-        "wan1",
-        "tong5",
         "zhong",
-        "tiao2",
-        "tiao2",
-        "zhong",
-        "tong2",
-        "zhong",
-        "tong5",
-        "tong5",
-        "tong1",
-        "wan3",
         "wan3",
         "zhong",
-        "tong2",
+        "tong5",
+        "zhong",
+        "tong5",
+        "wan3",
+        "tiao2",
+        "tong1",
         "tong2",
         "tong1",
+        "tong2",
         "tong5",
         "wan2"
       ],
       "solution": [
         31,
         4,
-        19,
-        28,
-        20,
-        22,
-        21,
-        18,
-        2,
-        29,
-        27,
-        3,
-        1,
-        23,
-        30,
         14,
+        29,
+        20,
+        23,
+        21,
+        22,
+        3,
+        28,
+        27,
+        2,
+        1,
+        26,
+        30,
+        10,
+        19,
         24,
         25,
-        17,
-        26,
-        7,
+        18,
+        5,
         9,
         11,
-        12,
-        5,
+        13,
         6,
+        7,
         15,
-        16,
+        17,
         8,
         0,
-        10,
-        13
+        12,
+        16
       ],
       "maxPool": 3
     },
@@ -865,43 +865,43 @@
         }
       ],
       "types": [
+        "zhong",
         "tiao5",
         "wan1",
         "fa",
         "tiao2",
-        "tong1",
-        "zhong",
         "tong3",
-        "wan5",
+        "tong3",
+        "tong3",
         "fa",
+        "wan1",
+        "wan5",
+        "tong5",
         "tong3",
+        "tong3",
+        "tiao2",
         "tiao5",
         "tong3",
-        "wan1",
-        "tong5",
-        "tong3",
-        "tong3",
-        "tong3",
-        "tong5",
-        "zhong",
+        "tong1",
         "wan5",
+        "zhong",
+        "tong5",
         "tong3",
         "zhong",
         "wan2",
-        "tiao2",
         "zhong",
-        "tong1",
+        "tong5",
         "wan2",
         "tong3",
-        "tong5",
         "tong1",
         "wan5",
         "tong1",
-        "wan5",
+        "tong1",
         "tong5",
+        "wan5",
+        "tong3",
         "tong3",
         "wan2",
-        "tong3",
         "wan2",
         "zhong",
         "zhong"
@@ -909,43 +909,43 @@
       "solution": [
         24,
         38,
-        35,
+        36,
         39,
         37,
+        0,
+        11,
+        32,
+        35,
         5,
-        17,
+        27,
         33,
         34,
-        11,
-        27,
-        32,
-        36,
-        19,
-        4,
-        31,
-        22,
-        26,
-        21,
         18,
-        29,
-        25,
-        16,
+        17,
+        31,
+        23,
+        26,
+        22,
+        19,
+        30,
         28,
+        16,
+        25,
+        21,
+        15,
+        1,
         20,
         10,
-        0,
-        13,
-        7,
-        30,
+        29,
         6,
+        4,
         3,
+        12,
+        7,
+        13,
         2,
-        15,
         9,
         14,
-        1,
-        12,
-        23,
         8
       ],
       "maxPool": 3
@@ -1186,83 +1186,83 @@
       ],
       "types": [
         "tiao5",
-        "wan9",
-        "fa",
         "bai",
         "tiao5",
-        "tiao2",
+        "wan9",
+        "tiao5",
+        "tong1",
         "zhong",
         "wan5",
         "fa",
+        "fa",
         "zhong",
-        "tong5",
-        "tong5",
-        "tong1",
         "zhong",
+        "wan9",
         "wan2",
         "wan2",
         "zhong",
-        "tiao2",
-        "tong5",
-        "tiao5",
+        "zhong",
         "fa",
-        "wan9",
         "tong5",
-        "bai",
+        "tong5",
         "wan9",
-        "fa",
-        "tong1",
-        "tong1",
         "tiao2",
-        "wan9",
+        "tong1",
         "wan5",
+        "bai",
         "tiao2",
+        "tong5",
+        "tong5",
+        "fa",
+        "tiao2",
+        "tong1",
+        "tiao2",
+        "wan9",
+        "tiao5",
         "tong5",
         "tong1",
         "zhong",
-        "zhong",
-        "tiao5",
         "tong5"
       ],
       "solution": [
-        5,
-        17,
-        27,
-        33,
-        37,
-        18,
-        32,
-        25,
-        20,
-        29,
-        22,
-        16,
         21,
+        25,
+        30,
         35,
-        10,
-        36,
+        37,
+        26,
+        34,
         28,
-        11,
+        17,
+        32,
+        27,
+        16,
+        20,
+        36,
+        19,
+        33,
+        29,
+        18,
         31,
         0,
-        3,
-        26,
+        1,
+        22,
+        2,
+        5,
+        23,
         4,
         12,
-        30,
-        19,
         24,
-        23,
         6,
-        9,
-        1,
+        11,
+        3,
         7,
-        13,
-        34,
-        14,
-        8,
+        10,
         15,
-        2
+        13,
+        9,
+        14,
+        8
       ],
       "maxPool": 3
     },
@@ -1549,48 +1549,48 @@
         }
       ],
       "types": [
-        "wan3",
-        "tong9",
-        "tiao3",
         "tiao6",
+        "fa",
+        "tong5",
+        "dong",
         "zhong",
         "tiao1",
-        "wan1",
-        "tong2",
-        "tong2",
-        "dong",
-        "tong2",
-        "tiao1",
-        "zhong",
-        "tong5",
         "tiao6",
-        "dong",
-        "tong2",
-        "tong5",
         "wan7",
         "tong9",
-        "tiao1",
-        "wan1",
+        "dong",
         "tiao3",
-        "wan1",
         "tiao1",
+        "fa",
+        "tong9",
+        "wan3",
+        "tiao3",
+        "fa",
+        "tong5",
+        "tong2",
+        "wan3",
+        "tong2",
+        "fa",
+        "wan1",
+        "wan1",
         "wan7",
         "fa",
-        "wan3",
-        "tong5",
+        "zhong",
         "zhong",
         "tong5",
-        "fa",
-        "tiao1",
-        "wan1",
+        "tong9",
         "zhong",
-        "tiao1",
+        "wan7",
+        "wan1",
+        "tong5",
+        "tong9",
+        "wan7",
         "tong5",
         "fa",
-        "wan1",
+        "wan7",
         "zhong",
-        "fa",
         "wan1",
+        "wan7",
         "zhong",
         "tong5",
         "zhong",
@@ -1609,42 +1609,42 @@
         28,
         23,
         37,
-        25,
-        32,
-        18,
-        40,
-        12,
-        29,
         24,
-        38,
+        25,
         6,
-        7,
-        33,
-        13,
-        19,
+        40,
         0,
-        27,
-        41,
-        30,
+        29,
         1,
+        41,
+        32,
+        12,
         35,
-        31,
-        16,
         22,
-        26,
-        8,
-        10,
-        4,
+        33,
+        7,
         34,
-        3,
-        21,
-        9,
-        14,
+        38,
+        26,
         2,
+        31,
+        27,
+        13,
+        16,
+        21,
+        10,
         20,
-        15
+        18,
+        30,
+        4,
+        19,
+        8,
+        9,
+        3,
+        15,
+        14
       ],
-      "maxPool": 4
+      "maxPool": 3
     },
     {
       "id": 7,
@@ -1989,62 +1989,62 @@
         }
       ],
       "types": [
+        "zhong",
         "wan1",
-        "tong1",
-        "tiao5",
         "nan",
-        "tong4",
-        "wan1",
-        "wan8",
-        "nan",
-        "dong",
-        "tiao8",
-        "wan8",
-        "nan",
-        "nan",
-        "tong1",
-        "tiao2",
+        "tong8",
         "tiao8",
         "tong8",
-        "bai",
-        "bai",
-        "zhong",
-        "zhong",
-        "tong4",
-        "tiao2",
         "wan8",
-        "tiao5",
-        "tiao2",
-        "tong4",
+        "bai",
         "fa",
-        "wan1",
+        "tiao2",
+        "bai",
+        "wan4",
         "tong8",
-        "dong",
+        "tiao8",
         "tong4",
-        "zhong",
+        "dong",
+        "bai",
         "tong4",
         "nan",
         "tong1",
-        "dong",
-        "tong1",
-        "wan4",
-        "wan4",
-        "dong",
         "zhong",
-        "wan8",
-        "tong4",
-        "tong4",
-        "fa",
-        "nan",
-        "tiao2",
-        "fa",
-        "tiao2",
+        "dong",
         "wan1",
         "tiao2",
-        "tong4",
-        "fa",
+        "bai",
+        "tiao5",
+        "tong1",
         "wan4",
-        "wan4"
+        "bai",
+        "wan4",
+        "wan4",
+        "bai",
+        "tiao8",
+        "wan4",
+        "fa",
+        "zhong",
+        "fa",
+        "bai",
+        "tong8",
+        "tiao8",
+        "tiao5",
+        "wan4",
+        "bai",
+        "nan",
+        "nan",
+        "bai",
+        "nan",
+        "wan4",
+        "nan",
+        "nan",
+        "bai",
+        "nan",
+        "fa",
+        "wan8",
+        "wan4",
+        "zhong"
       ],
       "solution": [
         20,
@@ -2054,57 +2054,57 @@
         37,
         53,
         32,
-        13,
         27,
+        13,
         45,
         48,
         36,
-        42,
         31,
-        26,
-        5,
+        49,
+        42,
+        12,
         11,
         52,
-        44,
-        49,
-        50,
-        47,
-        12,
-        4,
-        19,
-        30,
         43,
+        47,
+        50,
         51,
-        38,
-        21,
-        39,
+        19,
+        5,
+        4,
+        26,
+        44,
         46,
         33,
+        28,
         34,
         41,
-        25,
-        28,
-        35,
-        40,
-        0,
-        3,
-        14,
-        7,
-        18,
-        17,
-        23,
-        22,
-        15,
-        10,
-        16,
         29,
-        2,
+        30,
+        40,
+        25,
+        35,
+        39,
+        38,
+        0,
         1,
+        3,
+        2,
+        18,
+        14,
+        17,
+        16,
+        10,
+        7,
         8,
+        21,
+        15,
+        9,
+        22,
         24,
-        9
+        23
       ],
-      "maxPool": 4
+      "maxPool": 3
     },
     {
       "id": 8,
@@ -2461,126 +2461,126 @@
         }
       ],
       "types": [
+        "wan5",
+        "wan5",
+        "xi",
         "tiao4",
+        "tiao4",
+        "tong2",
+        "tiao7",
+        "tong6",
+        "nan",
+        "bei",
+        "wan5",
+        "bai",
+        "tong6",
+        "bei",
+        "dong",
+        "tiao1",
+        "tiao4",
+        "tong6",
+        "bai",
+        "nan",
+        "tong6",
+        "wan5",
+        "tiao7",
+        "tiao4",
+        "fa",
+        "wan2",
+        "wan5",
+        "fa",
+        "zhong",
+        "tiao4",
+        "wan9",
+        "tong9",
+        "tiao1",
+        "fa",
+        "wan2",
         "wan5",
         "tong9",
-        "tong2",
-        "wan5",
-        "dong",
-        "tiao7",
-        "tong2",
-        "wan5",
-        "tiao1",
-        "dong",
-        "tong2",
-        "tiao7",
-        "xi",
-        "xi",
-        "wan5",
-        "tiao1",
+        "tiao4",
         "dong",
         "bei",
-        "bai",
+        "tong6",
+        "tong6",
+        "dong",
         "bei",
+        "tong6",
+        "tong6",
+        "tong6",
         "wan9",
-        "tong2",
-        "wan5",
+        "tiao4",
+        "tong6",
+        "dong",
         "tiao7",
         "zhong",
         "tiao4",
-        "nan",
-        "wan2",
-        "bei",
-        "tong6",
-        "bei",
-        "wan2",
-        "tiao1",
-        "tong9",
-        "wan9",
-        "wan5",
-        "dong",
-        "dong",
         "tong2",
-        "fa",
-        "fa",
-        "bai",
-        "dong",
-        "tiao1",
-        "tiao4",
-        "nan",
-        "bei",
-        "tong6",
-        "bei",
-        "tong2",
-        "zhong",
-        "wan2",
-        "tiao4",
-        "tiao4",
+        "xi",
         "tiao7",
-        "wan2",
-        "tiao4"
+        "fa"
       ],
       "solution": [
-        39,
-        1,
-        55,
-        3,
-        47,
-        29,
-        56,
-        0,
         54,
-        26,
-        4,
-        45,
-        17,
-        27,
+        0,
+        56,
         5,
-        57,
-        24,
-        2,
-        46,
-        53,
-        44,
-        49,
-        34,
-        23,
-        31,
-        28,
-        11,
-        50,
-        33,
-        48,
-        43,
-        30,
         51,
+        44,
+        55,
+        1,
+        48,
+        29,
+        4,
+        40,
+        3,
+        24,
+        18,
+        57,
+        23,
+        2,
+        45,
+        53,
+        46,
+        49,
+        39,
+        17,
+        34,
+        25,
+        11,
+        47,
+        30,
+        43,
+        35,
+        26,
+        50,
         38,
         6,
-        32,
-        25,
+        31,
+        28,
         52,
-        8,
-        16,
-        40,
-        9,
-        37,
-        18,
-        10,
-        41,
         7,
-        15,
-        36,
-        42,
         22,
-        14,
-        19,
-        35,
+        37,
+        16,
+        36,
+        27,
         12,
-        20,
+        42,
         13,
-        21
+        14,
+        33,
+        41,
+        21,
+        10,
+        15,
+        32,
+        8,
+        19,
+        9,
+        20
       ],
-      "maxPool": 4
+      "maxPool": 3
     },
     {
       "id": 9,
@@ -2949,64 +2949,64 @@
         }
       ],
       "types": [
-        "wan8",
-        "bai",
-        "tong1",
-        "tong3",
-        "tong1",
         "dong",
-        "tong7",
-        "tiao5",
-        "bai",
-        "bei",
-        "tiao2",
         "tiao9",
-        "tong1",
+        "xi",
+        "tiao2",
+        "tiao5",
+        "tong3",
         "wan3",
         "wan6",
         "tiao2",
-        "wan6",
-        "nan",
-        "tong7",
-        "tong7",
-        "wan3",
+        "bei",
+        "bei",
         "zhong",
+        "bai",
         "wan9",
-        "wan3",
-        "tong1",
-        "tong7",
-        "wan8",
-        "nan",
-        "wan3",
-        "wan6",
-        "wan8",
+        "tiao9",
         "tiao5",
+        "bei",
         "zhong",
-        "wan8",
-        "tiao9",
-        "tiao9",
+        "wan3",
+        "zhong",
         "bei",
+        "wan9",
+        "wan3",
         "tong3",
-        "xi",
-        "wan3",
-        "wan3",
-        "nan",
-        "wan1",
-        "wan1",
-        "bei",
+        "tong1",
         "dong",
-        "fa",
+        "bai",
         "tong1",
         "wan9",
         "wan6",
-        "wan8",
-        "tiao9",
-        "wan8",
-        "bei",
-        "fa",
+        "tong7",
+        "tong1",
         "xi",
         "tong1",
+        "bei",
+        "tong7",
+        "bei",
         "wan6",
+        "wan1",
+        "wan8",
+        "bei",
+        "tong7",
+        "dong",
+        "bei",
+        "wan1",
+        "dong",
+        "nan",
+        "wan8",
+        "zhong",
+        "tong7",
+        "wan8",
+        "wan8",
+        "tong7",
+        "tong7",
+        "fa",
+        "fa",
+        "wan3",
+        "wan9",
         "wan6",
         "nan"
       ],
@@ -3050,29 +3050,29 @@
         35,
         39,
         40,
-        20,
-        19,
         21,
+        19,
+        20,
         48,
         13,
         33,
         32,
-        4,
-        37,
-        16,
-        36,
-        14,
         31,
-        2,
-        8,
-        1,
+        37,
         10,
-        7,
-        15,
+        36,
         9,
-        3
+        16,
+        4,
+        7,
+        1,
+        14,
+        3,
+        15,
+        8,
+        2
       ],
-      "maxPool": 4
+      "maxPool": 3
     },
     {
       "id": 10,
@@ -3501,75 +3501,75 @@
         }
       ],
       "types": [
-        "wan1",
-        "bei",
-        "bai",
-        "bai",
-        "xi",
-        "dong",
-        "bai",
-        "tiao5",
-        "tiao5",
-        "wan5",
         "nan",
-        "tiao3",
-        "bei",
-        "tong8",
-        "fa",
-        "tiao1",
-        "xi",
-        "tong8",
-        "tong8",
-        "tong3",
-        "tong3",
-        "tong1",
-        "tiao3",
-        "tong5",
-        "tong3",
-        "fa",
-        "wan9",
-        "wan9",
-        "nan",
-        "tong5",
-        "wan5",
-        "wan2",
-        "nan",
-        "tiao8",
-        "wan9",
-        "tiao3",
-        "tiao1",
-        "nan",
-        "wan9",
         "wan1",
         "wan2",
-        "wan1",
-        "bei",
-        "bei",
-        "wan1",
-        "wan7",
-        "bai",
-        "wan9",
-        "tiao8",
-        "tong5",
-        "tong8",
-        "bei",
+        "xi",
         "tong1",
         "wan9",
         "tiao3",
-        "tong5",
-        "zhong",
-        "fa",
         "wan7",
-        "tong3",
-        "zhong",
-        "tiao3",
-        "fa",
         "bei",
-        "tiao3",
-        "zhong",
         "dong",
         "tiao3",
         "tiao3",
+        "tiao1",
+        "nan",
+        "wan2",
+        "tong8",
+        "tong8",
+        "wan1",
+        "tong5",
+        "bei",
+        "xi",
+        "xi",
+        "wan5",
+        "wan5",
+        "tong5",
+        "nan",
+        "wan7",
+        "wan5",
+        "tiao8",
+        "dong",
+        "wan2",
+        "tiao8",
+        "nan",
+        "zhong",
+        "wan9",
+        "tiao3",
+        "wan7",
+        "tong1",
+        "tiao1",
+        "nan",
+        "wan7",
+        "bei",
+        "nan",
+        "wan9",
+        "wan5",
+        "xi",
+        "bei",
+        "tong3",
+        "wan2",
+        "tiao3",
+        "tong3",
+        "tong5",
+        "wan9",
+        "wan7",
+        "tiao3",
+        "fa",
+        "nan",
+        "bei",
+        "bai",
+        "nan",
+        "tong5",
+        "bai",
+        "tiao5",
+        "fa",
+        "tong3",
+        "wan7",
+        "tiao5",
+        "bei",
+        "tong3",
         "zhong"
       ],
       "solution": [
@@ -3580,71 +3580,71 @@
         27,
         44,
         39,
-        6,
+        13,
         68,
         64,
         67,
-        5,
+        6,
         65,
+        57,
         56,
-        60,
-        12,
+        5,
         63,
         55,
         66,
         62,
-        57,
-        49,
+        58,
+        53,
         20,
         61,
         35,
-        50,
-        59,
-        48,
-        58,
-        28,
-        13,
-        37,
-        38,
-        53,
-        42,
+        49,
+        60,
         45,
-        52,
+        59,
         26,
-        43,
-        18,
-        21,
-        47,
-        3,
-        11,
-        17,
-        40,
-        19,
-        10,
-        31,
-        24,
         0,
-        25,
-        14,
-        32,
-        46,
         36,
-        2,
+        32,
+        52,
+        43,
+        46,
         51,
-        1,
-        23,
-        41,
+        37,
+        47,
+        19,
+        38,
+        50,
         4,
-        16,
-        9,
-        29,
+        12,
+        3,
+        40,
+        14,
         7,
-        8,
-        30,
+        31,
+        21,
+        1,
+        28,
         22,
-        15
+        23,
+        42,
+        30,
+        2,
+        48,
+        11,
+        25,
+        41,
+        8,
+        18,
+        10,
+        29,
+        9,
+        15,
+        24,
+        17,
+        16
       ],
-      "maxPool": 4
+      "maxPool": 3
     }
   ];
   function levelById(id) {
@@ -3658,18 +3658,13 @@
     flyMs: 200,
     pairHoldMs: 320,
     shatterMs: 400,
-    lungeMs: 170,
-    bounceMs: 230,
     stuckBufferMs: 1500,
     dialogFadeMs: 320,
     fragmentCount: 16,
     fragmentColors: ["#F6E7C4", "#E8C98A", "#C9A36B", "#8C5E34", "#F7F1E3", "#D4B06A", "#A67C52", "#EFE2CC"]
   };
-  function traySlotCount(poolBefore, matching) {
-    return matching && poolBefore >= 4 ? 5 : 4;
-  }
   function incomingSlotIndex(poolBefore) {
-    return poolBefore >= 4 ? 4 : poolBefore;
+    return poolBefore;
   }
 
   // assets/scripts/core/layout.ts
@@ -3712,21 +3707,8 @@
     const table2 = { x: 10, y: tableTop, w: width - 20, h: bottomY - 12 - tableTop };
     return { width, height, topBar, title: title2, levelText: levelText2, remainText: remainText2, selectBtn: selectBtn2, pool: pool2, slots: slots2, table: table2, buttons };
   }
-  function landingSlots(poolBefore, matching, layout = computeLayout()) {
-    const count = traySlotCount(poolBefore, matching);
-    if (count <= 4) return layout.slots;
-    const gap = 8;
-    const padX = 48;
-    const padY = 30;
-    const slotH = Math.min(layout.slots[0].h, layout.pool.h - padY * 2);
-    const inner = layout.pool.w - padX * 2;
-    const slotW = (inner - gap * (count - 1)) / count;
-    const total = slotW * count + gap * (count - 1);
-    const x0 = layout.pool.x + (layout.pool.w - total) / 2;
-    const y = layout.pool.y + (layout.pool.h - slotH) / 2;
-    const slots2 = [];
-    for (let i = 0; i < count; i++) slots2.push({ x: x0 + i * (slotW + gap), y, w: slotW, h: slotH });
-    return slots2;
+  function landingSlots(layout = computeLayout()) {
+    return layout.slots;
   }
   function landingIndex(poolBefore) {
     return incomingSlotIndex(poolBefore);
@@ -3790,6 +3772,45 @@
   function overlaps(a, b) {
     return a.c < b.c + 2 && b.c < a.c + 2 && a.r < b.r + 2 && b.r < a.r + 2;
   }
+  function buildSides(tiles) {
+    let max = 0;
+    for (const tile of tiles) if (tile.id > max) max = tile.id;
+    const left = [];
+    const right = [];
+    for (let i = 0; i <= max; i++) {
+      left.push([]);
+      right.push([]);
+    }
+    for (const tile of tiles) {
+      const leftSlot = { c: tile.c - 2, r: tile.r };
+      const rightSlot = { c: tile.c + 2, r: tile.r };
+      for (const other of tiles) {
+        if (other.id === tile.id || other.layer !== tile.layer) continue;
+        if (overlaps(other, leftSlot)) left[tile.id].push(other.id);
+        if (overlaps(other, rightSlot)) right[tile.id].push(other.id);
+      }
+    }
+    return { left, right };
+  }
+  function bothSidesBlocked(sides, present, id) {
+    let left = false;
+    let right = false;
+    const lefts = sides.left[id] || [];
+    const rights = sides.right[id] || [];
+    for (let i = 0; i < lefts.length; i++) {
+      if (present(lefts[i])) {
+        left = true;
+        break;
+      }
+    }
+    for (let i = 0; i < rights.length; i++) {
+      if (present(rights[i])) {
+        right = true;
+        break;
+      }
+    }
+    return left && right;
+  }
   function buildCoverers(tiles) {
     let max = 0;
     for (const tile of tiles) if (tile.id > max) max = tile.id;
@@ -3805,6 +3826,7 @@
   }
   function randomUncoverOrder(tiles, rng) {
     const coverers = buildCoverers(tiles);
+    const sides = buildSides(tiles);
     const remaining = new Set(tiles.map((tile) => tile.id));
     const order = [];
     while (remaining.size > 0) {
@@ -3818,7 +3840,9 @@
             break;
           }
         }
-        if (!covered) free.push(id);
+        if (covered) continue;
+        if (bothSidesBlocked(sides, (other) => remaining.has(other), id)) continue;
+        free.push(id);
       }
       if (free.length === 0) throw new Error("no free tile \u2014 coverage cycle");
       const pick = free[Math.floor(rng() * free.length)];
@@ -3832,9 +3856,7 @@
   var SLOT_COUNT = 4;
   var COPY = {
     gameTitle: "\u9EBB\u5C06\u5BF9\u5BF9\u6D88\u9664",
-    /** Near-tray hint when a full tray still has a matching tile. Not a dialog. */
-    noSpaceHint: "\u6CA1\u6709\u7A7A\u4F4D\u4E86",
-    /** Hint, then the end dialog, when the tray is full and nothing left can pair. */
+    /** Hint, then the end dialog, after a fourth unmatched tile fills the tray. */
     stuckHint: "\u6CA1\u6709\u53EF\u4EE5\u6D88\u9664\u7684\u4E86",
     loseTitle: "\u6CA1\u6709\u53EF\u4EE5\u6D88\u9664\u7684\u4E86",
     restart: "\u91CD\u65B0\u5F00\u59CB",
@@ -3849,15 +3871,15 @@
     leaveTitle: "\u8981\u79BB\u5F00\u8FD9\u4E00\u5173\u5417\uFF1F",
     keepPlaying: "\u7EE7\u7EED\u73A9",
     goSelect: "\u53BB\u9009\u5173",
-    hintToast: "\u70B9\u4EAE\u8FB9\u7684\u8FD9\u5F20",
+    hintToast: "\u70B9\u8FD9\u5F20\u4EAE\u7740\u7684\u724C",
     hintRefuse: "\u8FD9\u4E00\u6B65\u6BD4\u8F83\u96BE\uFF0C\u8BF7\u5148\u64A4\u9500\uFF0C\u6216\u6D17\u724C\u540E\u518D\u8981\u63D0\u793A",
     undoEmpty: "\u6CA1\u6709\u53EF\u64A4\u9500\u7684\u4E86",
     shuffled: "\u5DF2\u6D17\u724C",
     shuffleFail: "\u8FD9\u5C40\u6682\u65F6\u6D17\u4E0D\u5F00\uFF0C\u8BF7\u518D\u8BD5\u4E00\u6B21",
-    how1: "\u53EA\u70B9\u6CA1\u88AB\u6321\u4F4F\u7684\u724C",
+    how1: "\u53EA\u70B9\u6CA1\u88AB\u76D6\u4F4F\u3001\u5DE6\u53F3\u7A7A\u51FA\u4E00\u8FB9\u7684\u724C",
     how2: "\u724C\u4F1A\u8FDB\u5165\u4E0A\u65B9\u56DB\u4E2A\u683C\u5B50",
     how3: "\u4E24\u5F20\u4E00\u6837\u7684\u4F1A\u81EA\u52A8\u6D88\u6389",
-    level1Tip: "\u70B9\u6700\u4E0A\u9762\u3001\u6CA1\u88AB\u6321\u4F4F\u7684\u724C",
+    level1Tip: "\u6CA1\u88AB\u76D6\u4F4F\uFF0C\u5DE6\u53F3\u7A7A\u51FA\u4E00\u8FB9\uFF0C\u624D\u80FD\u70B9",
     homeLead: "\u51D1\u9F50\u4E00\u5BF9\u5C31\u4F1A\u6D88\u6389\uFF0C\u6E05\u7A7A\u724C\u684C\u5C31\u8FC7\u5173",
     remain: (n) => `\u5269\u4F59 ${n} \u5BF9`,
     levelLabel: (n) => `\u7B2C ${n} \u5173`
@@ -3870,6 +3892,7 @@
       tiles,
       types,
       coverers: buildCoverers(tiles),
+      sides: buildSides(tiles),
       removed: nextRemoved,
       pool: pool2 ? pool2.slice() : []
     };
@@ -3886,28 +3909,26 @@
     for (let i = 0; i < sim.removed.length; i++) if (!sim.removed[i]) count++;
     return count;
   }
+  function isBothSidesBlocked(sim, id) {
+    return bothSidesBlocked(sim.sides, (other) => sim.removed[other] === 0, id);
+  }
+  function isPlayable(sim, id) {
+    return sim.removed[id] === 0 && !isCovered(sim, id) && !isBothSidesBlocked(sim, id);
+  }
   function freeIds(sim) {
     const ids = [];
     for (const tile of sim.tiles) {
-      if (!sim.removed[tile.id] && !isCovered(sim, tile.id)) ids.push(tile.id);
+      if (isPlayable(sim, tile.id)) ids.push(tile.id);
     }
     return ids;
-  }
-  function hasFreeMatch(sim) {
-    const inPool = /* @__PURE__ */ new Set();
-    for (const id of sim.pool) inPool.add(sim.types[id]);
-    for (const tile of sim.tiles) {
-      if (sim.removed[tile.id]) continue;
-      if (isCovered(sim, tile.id)) continue;
-      if (inPool.has(sim.types[tile.id])) return true;
-    }
-    return false;
   }
   function applyTap(sim, id) {
     if (id < 0 || id >= sim.removed.length || sim.removed[id]) {
       return { kind: "reject", reason: "missing" };
     }
     if (isCovered(sim, id)) return { kind: "reject", reason: "covered" };
+    if (isBothSidesBlocked(sim, id)) return { kind: "reject", reason: "blocked" };
+    if (sim.pool.length >= SLOT_COUNT) return { kind: "reject", reason: "no-space" };
     const type = sim.types[id];
     let matchIdx = -1;
     for (let i = 0; i < sim.pool.length; i++) {
@@ -3915,9 +3936,6 @@
         matchIdx = i;
         break;
       }
-    }
-    if (matchIdx < 0 && sim.pool.length >= SLOT_COUNT) {
-      return { kind: "bounce", reason: "no-space", placedId: id };
     }
     sim.removed[id] = 1;
     let clearedIds;
@@ -3932,7 +3950,7 @@
       if (sim.pool.length === 0) return { kind: "win", placedId: id, clearedIds };
       return { kind: "lose", reason: "stuck", placedId: id, clearedIds };
     }
-    if (sim.pool.length >= SLOT_COUNT && !hasFreeMatch(sim)) {
+    if (sim.pool.length >= SLOT_COUNT) {
       return { kind: "lose", reason: "stuck", placedId: id, clearedIds };
     }
     return { kind: "move", placedId: id, clearedIds };
@@ -3973,7 +3991,7 @@
       for (const tile of work.tiles) {
         if (tile.id === id || work.removed[tile.id]) continue;
         if (work.types[tile.id] !== type) continue;
-        if (!isCovered(work, tile.id)) freePartners++;
+        if (isPlayable(work, tile.id)) freePartners++;
         else {
           let covers = 0;
           const above = work.coverers[tile.id];
@@ -4010,7 +4028,7 @@
       let moves;
       if (matchFirst && matches.length > 0) {
         moves = matches;
-      } else if (work.pool.length >= 4) {
+      } else if (work.pool.length >= 3) {
         moves = matches;
       } else {
         opens.sort((a, b) => openScore(b) - openScore(a));
@@ -4026,7 +4044,7 @@
           path.push(id);
           return true;
         }
-        if (outcome.kind === "bounce" || outcome.kind === "reject") continue;
+        if (outcome.kind === "reject") continue;
         if (outcome.kind === "lose") {
           revertPlacement(work, id, outcome.clearedIds);
           continue;
@@ -4054,12 +4072,13 @@
     const poolTypes = poolIds.map((id) => types[id]);
     assertPoolParity(counts, poolTypes);
     const pool2 = poolTypes.slice();
+    const settledCap = SLOT_COUNT - 1;
     const assigned = /* @__PURE__ */ new Map();
     for (let step = 0; step < order.length; step++) {
       const slotsLeft = order.length - step;
       const poolSize = pool2.length;
-      const mustClose = poolSize >= SLOT_COUNT || slotsLeft === poolSize;
-      const canOpen = poolSize < SLOT_COUNT && slotsLeft >= poolSize + 2;
+      const mustClose = poolSize >= settledCap || slotsLeft === poolSize;
+      const canOpen = poolSize < settledCap && slotsLeft >= poolSize + 2;
       const closable = pool2.filter((type) => (counts.get(type) || 0) > 0);
       const openable = [];
       for (const [type, count] of counts) {
@@ -4102,6 +4121,7 @@
     const removed = args.removed.slice();
     const pool2 = args.pool.slice();
     const coverers = buildCoverers(args.tiles);
+    const sides = buildSides(args.tiles);
     let maxPool = pool2.length;
     const seen = /* @__PURE__ */ new Set();
     let board = 0;
@@ -4117,6 +4137,12 @@
       for (let i = 0; i < above.length; i++) {
         if (!removed[above[i]]) throw new Error(`tile ${id} is still covered by ${above[i]}`);
       }
+      if (bothSidesBlocked(sides, (other) => !removed[other], id)) {
+        throw new Error(`tile ${id} is blocked on both sides`);
+      }
+      if (pool2.length >= SLOT_COUNT) {
+        throw new Error("solution would tap while the tray is already full at " + id);
+      }
       const type = args.types[id];
       let match = -1;
       for (let i = 0; i < pool2.length; i++) {
@@ -4124,9 +4150,6 @@
           match = i;
           break;
         }
-      }
-      if (match < 0 && pool2.length >= SLOT_COUNT) {
-        throw new Error("solution would place a 5th unmatched tile at " + id);
       }
       if (match >= 0) pool2.splice(match, 1);
       else pool2.push(id);
@@ -4191,10 +4214,14 @@
       return this.sim.removed[id] === 0;
     }
     isFree(id) {
-      return this.isOnBoard(id) && !isCovered(this.sim, id);
+      return this.isOnBoard(id) && !isCovered(this.sim, id) && !isBothSidesBlocked(this.sim, id);
     }
     isCoveredTile(id) {
       return this.isOnBoard(id) && isCovered(this.sim, id);
+    }
+    /** On the table, uncovered, and blocked on both the left and the right. */
+    isSideLocked(id) {
+      return this.isOnBoard(id) && !isCovered(this.sim, id) && isBothSidesBlocked(this.sim, id);
     }
     boardLeft() {
       return boardCount(this.sim);
@@ -4214,7 +4241,7 @@
       if (this.status !== "play") return { kind: "reject", reason: "busy" };
       const snap = this.capture();
       const outcome = applyTap(this.sim, id);
-      if (outcome.kind === "reject" || outcome.kind === "bounce") return outcome;
+      if (outcome.kind === "reject") return outcome;
       this.hist.push(snap);
       this.hintId = null;
       if (outcome.kind === "move" || outcome.kind === "win" || outcome.kind === "lose" && outcome.reason === "stuck") {
@@ -4291,14 +4318,17 @@
       if (!this.ensureWitness()) return null;
       return this.witness.slice(this.witnessIndex);
     }
-    /** An uncovered tile that can enter the tray and immediately finish a pair, or start one whose partner is also free. */
+    /**
+     * A legally tappable tile that can finish a pair already in the tray,
+     * or start one whose partner is also tappable and for which the tray still has room.
+     */
     clearableTile() {
       const free = [];
       for (const tile of this.tiles) if (this.isFree(tile.id)) free.push(tile.id);
       for (const id of free) {
         if (this.poolHas(this.typeOf(id))) return id;
       }
-      if (this.sim.pool.length >= 4) return null;
+      if (this.sim.pool.length >= 3) return null;
       const counts = /* @__PURE__ */ new Map();
       for (const id of free) {
         const type = this.typeOf(id);
@@ -4315,10 +4345,8 @@
     }
     isLegal(id) {
       if (!this.isFree(id)) return false;
-      const type = this.sim.types[id];
-      let inPool = false;
-      for (const poolId of this.sim.pool) if (this.sim.types[poolId] === type) inPool = true;
-      if (!inPool && this.sim.pool.length >= 4) return false;
+      if (this.sim.pool.length >= 4) return false;
+      if (this.sim.pool.length === 3 && !this.poolHas(this.typeOf(id))) return false;
       return true;
     }
     ensureWitness() {
@@ -4521,7 +4549,7 @@
     window.clearTimeout(toastTimer);
     toastTimer = window.setTimeout(() => {
       toast.hidden = true;
-    }, FAST ? 400 : 1600);
+    }, FAST ? 2e3 : 2200);
     bump();
   }
   function faceMarkup(type) {
@@ -4647,6 +4675,7 @@
       button.classList.toggle("in-pool", inPool >= 0);
       button.classList.toggle("free", session.isFree(tile.id));
       button.classList.toggle("covered", session.isCoveredTile(tile.id));
+      button.classList.toggle("locked", session.isSideLocked(tile.id));
       button.classList.toggle("hint", session.hintId === tile.id);
       button.disabled = !session.isFree(tile.id);
       button.style.zIndex = inPool >= 0 ? "6" : String(10 + (((_a = byId.get(tile.id)) == null ? void 0 : _a.layer) || 0));
@@ -4717,13 +4746,7 @@
     const outcome = session.tap(id);
     if (outcome.kind === "reject") return;
     busy = true;
-    if (outcome.kind === "bounce") {
-      await lungeBack(id);
-      busy = false;
-      bump();
-      return;
-    }
-    await landInTray(id, poolBefore, !!outcome.clearedIds);
+    await landInTray(id, poolBefore);
     if (outcome.clearedIds) {
       await wait(paced(MOTION.pairHoldMs));
       shatterTiles(outcome.clearedIds);
@@ -4735,8 +4758,8 @@
     busy = false;
     bump();
   }
-  async function landInTray(id, poolBefore, matching) {
-    const rects = landingSlots(poolBefore.length, matching);
+  async function landInTray(id, poolBefore) {
+    const rects = landingSlots();
     const index = landingIndex(poolBefore.length);
     for (let i = 0; i < poolBefore.length; i++) {
       const button = tileButtons.get(poolBefore[i]);
@@ -4752,29 +4775,6 @@
     placeTile(incoming, rects[index], true);
     await wait(paced(MOTION.flyMs) + (FAST ? 0 : 30));
     incoming.classList.remove("fly");
-  }
-  async function lungeBack(id) {
-    const button = tileButtons.get(id);
-    if (!button) return;
-    const from = readRect(button);
-    const tray = computeLayout().pool;
-    const toward = {
-      x: tray.x + (tray.w - from.w) / 2,
-      y: tray.y + tray.h + 6,
-      w: from.w,
-      h: from.h
-    };
-    button.style.transitionDuration = `${paced(MOTION.lungeMs)}ms`;
-    placeTile(button, toward, true);
-    await wait(paced(MOTION.lungeMs));
-    for (const slot of slots) slot.classList.add("flash");
-    showTrayHint(COPY.noSpaceHint);
-    await wait(paced(90));
-    button.style.transitionDuration = `${paced(MOTION.bounceMs)}ms`;
-    placeTile(button, from, true);
-    await wait(paced(MOTION.bounceMs));
-    button.style.transitionDuration = "";
-    for (const slot of slots) slot.classList.remove("flash");
   }
   function shatterTiles(ids) {
     for (const id of ids) {

@@ -1,5 +1,5 @@
 import { Rng32, mulberry32 } from './geom';
-import { applyTap, boardCount, isCovered, makeSim, type Sim } from './sim';
+import { applyTap, boardCount, isBothSidesBlocked, isCovered, makeSim, type Sim } from './sim';
 import { solve } from './solver';
 import { assignSolvable, auditSolution } from './sequence';
 import type { LevelData, Status, TapOutcome, TileGeom } from './types';
@@ -77,11 +77,16 @@ export class MatchSession {
   }
 
   isFree(id: number): boolean {
-    return this.isOnBoard(id) && !isCovered(this.sim, id);
+    return this.isOnBoard(id) && !isCovered(this.sim, id) && !isBothSidesBlocked(this.sim, id);
   }
 
   isCoveredTile(id: number): boolean {
     return this.isOnBoard(id) && isCovered(this.sim, id);
+  }
+
+  /** On the table, uncovered, and blocked on both the left and the right. */
+  isSideLocked(id: number): boolean {
+    return this.isOnBoard(id) && !isCovered(this.sim, id) && isBothSidesBlocked(this.sim, id);
   }
 
   boardLeft(): number {
@@ -106,7 +111,7 @@ export class MatchSession {
     if (this.status !== 'play') return { kind: 'reject', reason: 'busy' };
     const snap = this.capture();
     const outcome = applyTap(this.sim, id);
-    if (outcome.kind === 'reject' || outcome.kind === 'bounce') return outcome;
+    if (outcome.kind === 'reject') return outcome;
     this.hist.push(snap);
     this.hintId = null;
     if (outcome.kind === 'move' || outcome.kind === 'win' || (outcome.kind === 'lose' && outcome.reason === 'stuck')) {
@@ -188,14 +193,17 @@ export class MatchSession {
     return this.witness!.slice(this.witnessIndex);
   }
 
-  /** An uncovered tile that can enter the tray and immediately finish a pair, or start one whose partner is also free. */
+  /**
+   * A legally tappable tile that can finish a pair already in the tray,
+   * or start one whose partner is also tappable and for which the tray still has room.
+   */
   private clearableTile(): number | null {
     const free: number[] = [];
     for (const tile of this.tiles) if (this.isFree(tile.id)) free.push(tile.id);
     for (const id of free) {
       if (this.poolHas(this.typeOf(id))) return id;
     }
-    if (this.sim.pool.length >= 4) return null;
+    if (this.sim.pool.length >= 3) return null;
     const counts = new Map<string, number>();
     for (const id of free) {
       const type = this.typeOf(id);
@@ -214,10 +222,8 @@ export class MatchSession {
 
   private isLegal(id: number): boolean {
     if (!this.isFree(id)) return false;
-    const type = this.sim.types[id];
-    let inPool = false;
-    for (const poolId of this.sim.pool) if (this.sim.types[poolId] === type) inPool = true;
-    if (!inPool && this.sim.pool.length >= 4) return false;
+    if (this.sim.pool.length >= 4) return false;
+    if (this.sim.pool.length === 3 && !this.poolHas(this.typeOf(id))) return false;
     return true;
   }
 
